@@ -56,13 +56,17 @@ def zip_centroids() -> dict[str, tuple[float, float]]:
 
 def run(region: Region) -> None:
     path = region.staged / "facilities.parquet"
-    df = pl.read_parquet(path).drop([c for c in ("lat", "lon", "geo_precision") if c in pl.read_parquet_schema(path)])
+    df = pl.read_parquet(path)
+    if "geo_precision" in df.columns:
+        df = df.drop("geo_precision")
     cache_path = paths.ensure(paths.SHARED) / "geocode_cache.parquet"
     cache = pl.read_parquet(cache_path) if cache_path.exists() else pl.DataFrame(schema=CACHE_SCHEMA)
     known = {k: (la, lo) for k, la, lo in cache.iter_rows()}
 
     todo = {}
     for r in df.iter_rows(named=True):
+        if r["lat"] is not None:  # sources that ship coordinates (Overture) skip the geocoder
+            continue
         k = _key(r["address"], r["city"], r["state"], r["zip"])
         if k not in known and k not in todo:
             todo[k] = (r["address"], r["city"], r["state"], r["zip"])
@@ -81,13 +85,15 @@ def run(region: Region) -> None:
     centroids = zip_centroids()
     lat, lon, prec = [], [], []
     for r in df.iter_rows(named=True):
-        la, lo = known.get(_key(r["address"], r["city"], r["state"], r["zip"]), (None, None))
+        la, lo = r["lat"], r["lon"]
+        if la is None:
+            la, lo = known.get(_key(r["address"], r["city"], r["state"], r["zip"]), (None, None))
         p = "address"
         if la is None:
             la, lo = centroids.get(r["zip"], (None, None))
             p = "zip" if la is not None else None
         lat.append(la), lon.append(lo), prec.append(p)
-    df = df.with_columns(pl.Series("lat", lat, pl.Float64), pl.Series("lon", lon, pl.Float64), pl.Series("geo_precision", prec, pl.String))
+    df = df.drop("lat", "lon").with_columns(pl.Series("lat", lat, pl.Float64), pl.Series("lon", lon, pl.Float64), pl.Series("geo_precision", prec, pl.String))
     df.write_parquet(path)
     n = df.filter(pl.col("geo_precision") == "address").height
     print(f"  geocoded: {n} at street level, {df.filter(pl.col('geo_precision') == 'zip').height} at ZIP centroid, "

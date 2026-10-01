@@ -13,7 +13,7 @@ Industry is a first-class filter. Every source maps into one facility schema, so
 | Nursing homes | active | CMS Provider Information + Ownership | federal owner disclosures, chain affiliation |
 | Dialysis | active | CMS Dialysis Facility Compare | chain organization |
 | Hospice, home health | active (listing) | CMS general info | profit status only; PECOS owner files next |
-| Dentists, vets | planned | NPPES taxonomy 1223*, Overture Maps | website scrape + classifier |
+| Dentists, vets | active (pilot) | Overture Maps Places (~4.2k IL places) | name match vs chain list + website scrape on a 100-site sample |
 | Physician specialties | planned | NPPES taxonomy codes | NPPES group affiliation, scrape |
 | Home services, funeral homes | planned | Overture Maps | website scrape + classifier |
 
@@ -32,5 +32,5 @@ Dentists and vets need website scraping + an LLM classifier (the rough draft's P
 - Review and extend `config/pe_firms.yaml` (currently one unverified seed entry). The Illinois nursing-home owner list is the first place to look.
 - Join CMS PECOS owner files for hospice and home health.
 - Self-hosted basemap (currently CARTO's free style, fine for a private pilot, not for launch).
-- Dentist/vet pilot subset and classifier validation.
+- Dentist/vet: hand-check the 100-site sample against reality, filter website-vendor copyright lines, then raise `--limit` gradually (3.7k IL sites have websites; ~2.5 min per 100 at 8 workers).
 - Provision `pe-tracker-prod` with Terraform (not yet applied).

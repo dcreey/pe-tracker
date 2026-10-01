@@ -12,9 +12,10 @@ mise exec -- uv run pipeline pull     # fresh machine: restore staged data from 
 
 | Step | What it does | Output |
 | --- | --- | --- |
-| `fetch` | Pulls each active industry's facility list from CMS Provider Data (nursing homes + ownership disclosures, dialysis, hospice, home health) into one schema | `data/staged/il/facilities.parquet` |
+| `fetch` | Facility lists into one schema: CMS Provider Data (nursing homes + ownership disclosures, dialysis, hospice, home health) and Overture Maps Places for dentists and vets (one S3 scan, ~4 min, cached) | `data/staged/il/facilities.parquet` |
 | `geocode` | Census batch geocoder (street level), ZIP centroid fallback; cached across runs | adds `lat`, `lon`, `geo_precision` |
-| `classify` | Assigns `pe` / `possible_pe` / `corporate` / `independent` / `nonprofit` / `unknown` with a plain-language `evidence` string | adds `status`, `parent`, `pe_sponsor`, `evidence` |
+| `scrape` | Pilot: fetches a sample (`--limit`, default 100, split dentists/vets, robots.txt honored, cached in `data/raw/web/`) of practice websites and extracts ownership signals (copyright holders, "part of / managed by" sentences, outbound link domains). No paid API or LLM | `data/staged/il/web_signals.parquet` |
+| `classify` | Assigns `pe` / `possible_pe` / `corporate` / `independent` / `nonprofit` / `unknown` with a plain-language `evidence` string | adds `status`, `parent`, `pe_sponsor`, `evidence`, `confidence` |
 | `build` | Writes the static site data | `data/out/data/facilities.json`, `meta.json` |
 
 Config:
@@ -25,3 +26,5 @@ Config:
 Adding an industry = a loader in `pipeline/cms.py` (or a new source module) that returns rows in the facility schema, an entry in `industries.yaml`, and any matching rules in `pe_firms.yaml`. The classifier, build step and UI are industry-agnostic.
 
 Cloud resources (GCS buckets, Cloud Run, service accounts) are Terraform in `infra/terraform`; see [docs/infrastructure.md](docs/infrastructure.md).
+
+Scrape pilot findings (100 IL sites): 75 fetched, 20 failed, 5 blocked by robots.txt. Name matching alone catches branded chains (Aspen, Banfield, VCA); the scrape's added value is practices that keep their own name but say "owned by Heartland Dental" on their site (2 found). Known weak spot: copyright lines often name the website vendor, not the owner.

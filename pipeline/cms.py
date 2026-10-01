@@ -34,6 +34,7 @@ SCHEMA = {
     "city": pl.String, "state": pl.String, "zip": pl.String, "phone": pl.String,
     "profit_status": pl.String, "size": pl.Int64, "size_unit": pl.String, "rating": pl.Float64,
     "chain": pl.String, "owners": pl.List(pl.String), "source": pl.String, "source_id": pl.String,
+    "website": pl.String, "lat": pl.Float64, "lon": pl.Float64,
 }
 
 
@@ -91,6 +92,7 @@ def _row(industry: str, source_id: str, name, address, city, state, zip_, phone,
         "size": kw.get("size"), "size_unit": kw.get("size_unit"), "rating": kw.get("rating"),
         "chain": _clean(kw.get("chain")), "owners": kw.get("owners") or [],
         "source": kw["source"], "source_id": source_id,
+        "website": "", "lat": None, "lon": None,
     }
 
 
@@ -149,11 +151,16 @@ LOADERS = {"nursing_home": nursing_homes, "dialysis": dialysis, "hospice": hospi
 
 
 def run(region: Region, force: bool = False) -> None:
+    from . import overture
+
     rows = []
     for industry, loader in LOADERS.items():
         got = loader(region, force)
         print(f"  {industry}: {len(got)} facilities", flush=True)
         rows += got
+    got = overture.rows(region, force)
+    print(f"  dentist + veterinarian (Overture): {len(got)} places", flush=True)
+    rows += got
     path = region.staged / "facilities.parquet"
     pl.DataFrame(rows, schema=SCHEMA).write_parquet(path)
     print(f"wrote {path}")

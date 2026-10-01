@@ -33,13 +33,17 @@ industries:
   dentist:
     label: Dentists
     group: Dental & vet
-    status: planned
-    source: CMS NPPES (taxonomy 1223*) + website scrape and classification
+    status: active
+    color: "#be185d"
+    source: Overture Maps Places + website scrape (pilot sample) matched against known dental chains
+    ownership_signal: practice website footer/legal pages, brand name
   veterinarian:
     label: Veterinarians
     group: Dental & vet
-    status: planned
-    source: Overture Maps Places + website scrape and classification
+    status: active
+    color: "#4d7c0f"
+    source: Overture Maps Places + website scrape (pilot sample) matched against known vet chains
+    ownership_signal: practice website footer/legal pages, brand name
   physician_specialty:
     label: Physician specialties
     group: Physician practices

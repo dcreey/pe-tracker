@@ -18,7 +18,7 @@ LABELS = {
     "independent": "Independent", "nonprofit": "Nonprofit / government", "unknown": "Ownership not yet checked",
 }
 COLUMNS = ["id", "industry", "name", "address", "city", "zip", "phone", "lat", "lon", "geo_precision", "status",
-           "parent", "pe_sponsor", "evidence", "profit_status", "size", "size_unit", "rating", "chain", "owners"]
+           "parent", "pe_sponsor", "evidence", "profit_status", "size", "size_unit", "rating", "chain", "owners", "website", "confidence"]
 
 
 def run(region: Region) -> None:
