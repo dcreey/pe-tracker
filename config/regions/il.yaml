@@ -1,0 +1,5 @@
+id: il
+name: Illinois
+state: IL
+# Initial map view [lon, lat, zoom]
+view: [-89.2, 40.0, 6.2]

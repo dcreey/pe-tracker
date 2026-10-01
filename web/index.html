@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PE Tracker</title>
+  <meta name="description" content="Who really owns local businesses? Private equity, corporate chains and independents, from public records.">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.0/maplibre-gl.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">PE Tracker</span>
+      <span class="brand-area" id="area-name"></span>
+    </div>
+    <p class="tagline">Who really owns your local care providers?</p>
+  </header>
+
+  <main class="layout">
+    <section class="panel" aria-label="Filters and results">
+      <div class="filter-block">
+        <h2>Industry</h2>
+        <div id="industries" class="chips" role="group" aria-label="Industry"></div>
+      </div>
+      <div class="filter-block">
+        <h2>Ownership</h2>
+        <div id="statuses" class="statuses" role="group" aria-label="Ownership type"></div>
+      </div>
+      <div class="filter-block">
+        <label class="search"><span class="sr">Search</span>
+          <input id="q" type="search" placeholder="Search name, city, ZIP or owner" autocomplete="off">
+        </label>
+      </div>
+      <div id="summary" class="summary" aria-live="polite"></div>
+      <ol id="results" class="results"></ol>
+    </section>
+
+    <section class="map-wrap" aria-label="Map of facilities">
+      <div id="map"></div>
+      <div class="legend" id="legend"></div>
+    </section>
+  </main>
+
+  <dialog id="card" class="card" aria-labelledby="card-title">
+    <button type="button" class="close" id="card-close" aria-label="Close">×</button>
+    <div id="card-body"></div>
+  </dialog>
+
+  <footer class="footer">
+    <p>Built from public CMS data. “Private equity-backed” only appears where a person has verified the owner; “possible PE” is an automated name-based flag, not a finding. A missing flag does not prove independence.</p>
+    <p class="meta" id="data-meta"></p>
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.0/maplibre-gl.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

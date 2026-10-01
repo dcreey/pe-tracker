@@ -1,0 +1,29 @@
+# Curated owner-name -> private-equity sponsor matches. This is the ground truth the classifier
+# trusts, so every entry needs a source and a person's review. `reviewed: false` entries still
+# classify as "pe" but are shown with an "unverified" note in the site.
+#
+# `match` is a case-insensitive regex tested against owner / chain / operator names.
+firms:
+  - match: "\\bUS RENAL CARE\\b|\\bU\\.?S\\.? RENAL\\b"
+    parent: US Renal Care
+    sponsor: Leonard Green & Partners
+    reviewed: false
+    note: Seed entry; verify current ownership before publishing.
+
+# Weak signal: owner names that look like investment vehicles. These classify as
+# "possible_pe" (never "pe") so they surface for review without asserting anything.
+investment_name_patterns:
+  - "\\bCAPITAL\\b"
+  - "\\bEQUITY\\b"
+  - "\\bPARTNERS( [IVX]+)?,? (L\\.?P\\.?|LP|LLC)\\b"
+  - "\\bINVESTMENT(S)?\\b"
+  - "\\bPRIVATE EQUITY\\b"
+  - "\\bFUND\\b"
+  - "\\bREIT\\b|\\bPROPERTIES TRUST\\b"
+
+# Owner names matching any of these are never flagged by the weak signal (banks, family
+# trusts, landlords and the like look like investment vehicles but are not PE).
+investment_name_exclusions:
+  - "\\bTRUST\\b|\\bTR$"
+  - "\\bBANK\\b|\\bN\\.?A\\.?$|\\bMORGAN\\b|\\bCAPITAL ONE\\b"
+  - "\\bREALTY\\b|\\bREAL ESTATE\\b"

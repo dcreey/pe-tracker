@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Run Terraform with a short-lived token from your gcloud login, so no application-default
+# credentials or key files are needed:  ./tf plan  |  ./tf apply
+set -euo pipefail
+cd "$(dirname "$0")"
+GOOGLE_OAUTH_ACCESS_TOKEN="$(mise exec -- gcloud auth print-access-token)"
+export GOOGLE_OAUTH_ACCESS_TOKEN
+exec mise exec -- terraform "$@"

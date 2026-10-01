@@ -1,0 +1,8 @@
+# Mirrors `terraform output` in infra/terraform. Change there first, then here.
+project: pe-tracker-prod
+region: us-central1
+buckets:
+  tfstate: pe-tracker-prod-tfstate  # created by hand (bootstrap), not by Terraform
+  raw: pe-tracker-prod-raw
+  staged: pe-tracker-prod-staged
+  site: pe-tracker-prod-site

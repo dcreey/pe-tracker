@@ -1,0 +1,200 @@
+// PE Tracker — static front end. Reads data/meta.json and data/facilities.json (the whole
+// region, a few thousand rows) and filters in the browser: industry chips, ownership status,
+// free-text search. The map and the list always show the same filtered set.
+"use strict";
+
+const STATUS_COLORS = {
+  pe: "#dc2626", possible_pe: "#f59e0b", corporate: "#64748b",
+  independent: "#16a34a", nonprofit: "#0ea5e9", unknown: "#a8a29e",
+};
+const STATUS_HELP = {
+  pe: "Verified private-equity owner",
+  possible_pe: "Name looks like an investment vehicle; unconfirmed",
+};
+const STATUS_ORDER = ["pe", "possible_pe", "corporate", "independent", "nonprofit", "unknown"];
+const LIST_LIMIT = 60;
+const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const state = { meta: null, rows: [], industries: new Set(), statuses: new Set(), q: "", map: null, mapReady: false, byId: new Map() };
+
+async function main() {
+  const [meta, rows] = await Promise.all([
+    fetch("data/meta.json").then((r) => r.json()),
+    fetch("data/facilities.json").then((r) => r.json()),
+  ]);
+  state.meta = meta;
+  state.rows = rows;
+  rows.forEach((r) => state.byId.set(r.id, r));
+  meta.industries.filter((i) => i.status === "active").forEach((i) => state.industries.add(i.id));
+  meta.statuses.forEach((s) => state.statuses.add(s.id));
+  $("area-name").textContent = meta.region.name;
+  $("data-meta").textContent = `Data built ${meta.built}. Source: CMS Provider Data. ${meta.unplaced} facilit${meta.unplaced === 1 ? "y" : "ies"} could not be placed on the map.`;
+  readHash();
+  initMap();
+  $("q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); update(); });
+  $("card-close").addEventListener("click", () => $("card").close());
+}
+
+const industryLabel = (id) => state.meta.industries.find((i) => i.id === id)?.label ?? id;
+const statusLabel = (id) => state.meta.statuses.find((s) => s.id === id)?.label ?? id;
+
+function renderChips() {
+  const chips = $("industries");
+  chips.innerHTML = "";
+  for (const ind of state.meta.industries) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    if (ind.status === "active") {
+      b.setAttribute("aria-pressed", String(state.industries.has(ind.id)));
+      b.innerHTML = `${esc(ind.label)} <span class="n">${ind.total}</span>`;
+      b.addEventListener("click", () => {
+        state.industries.has(ind.id) ? state.industries.delete(ind.id) : state.industries.add(ind.id);
+        b.setAttribute("aria-pressed", String(state.industries.has(ind.id)));
+        update();
+      });
+    } else {
+      b.disabled = true;
+      b.title = `Planned. Source: ${ind.source}`;
+      b.innerHTML = `${esc(ind.label)} <span class="soon">soon</span>`;
+    }
+    chips.append(b);
+  }
+  $("legend").innerHTML = state.meta.statuses
+    .map((s) => `<span><i class="dot" style="background:${STATUS_COLORS[s.id]}"></i>${esc(s.label)}</span>`).join("");
+}
+
+function renderStatuses(counts) {
+  $("statuses").innerHTML = state.meta.statuses.map((s) => `
+    <label class="status" title="${esc(STATUS_HELP[s.id] ?? "")}">
+      <input type="checkbox" data-s="${s.id}" ${state.statuses.has(s.id) ? "checked" : ""}>
+      <i class="dot" style="background:${STATUS_COLORS[s.id]}"></i>${esc(s.label)}
+      <span class="count">${counts[s.id] ?? 0}</span>
+    </label>`).join("");
+  $("statuses").querySelectorAll("input").forEach((cb) => cb.addEventListener("change", () => {
+    cb.checked ? state.statuses.add(cb.dataset.s) : state.statuses.delete(cb.dataset.s);
+    update();
+  }));
+}
+
+function matchesText(r) {
+  if (!state.q) return true;
+  const hay = `${r.name} ${r.city} ${r.zip} ${r.parent ?? ""} ${r.chain} ${r.owners.join(" ")}`.toLowerCase();
+  return state.q.split(/\s+/).every((t) => hay.includes(t));
+}
+
+function update() {
+  // Status counts reflect the industry + text filters but not the status filter itself.
+  const base = state.rows.filter((r) => state.industries.has(r.industry) && matchesText(r));
+  const counts = {};
+  base.forEach((r) => { counts[r.status] = (counts[r.status] ?? 0) + 1; });
+  const shown = base.filter((r) => state.statuses.has(r.status));
+  renderStatuses(counts);
+  renderSummary(base, counts, shown);
+  renderList(shown);
+  updateMap(shown);
+  writeHash();
+}
+
+function renderSummary(base, counts, shown) {
+  const total = base.length || 1;
+  const bar = state.meta.statuses.filter((s) => counts[s.id])
+    .map((s) => `<i style="width:${(counts[s.id] / total) * 100}%;background:${STATUS_COLORS[s.id]}" title="${esc(s.label)}: ${counts[s.id]}"></i>`).join("");
+  const pe = (counts.pe ?? 0) + (counts.possible_pe ?? 0);
+  $("summary").innerHTML = base.length
+    ? `<b>${shown.length}</b> of ${base.length} facilities shown · <b>${pe}</b> flagged as PE or possible PE (${Math.round((pe / total) * 100)}%)<div class="bar">${bar}</div>`
+    : "No facilities match these filters.";
+}
+
+function renderList(shown) {
+  // PE first, then possible PE, then by name, so the interesting rows are at the top.
+  const sorted = [...shown].sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
+  $("results").innerHTML = sorted.slice(0, LIST_LIMIT).map((r) => `
+    <li><button type="button" data-id="${esc(r.id)}">
+      <div class="r-name">${esc(r.name)}</div>
+      <div class="r-sub">${esc(industryLabel(r.industry))} · ${esc(r.city)}${r.parent ? ` · ${esc(r.parent)}` : ""}</div>
+      <div class="r-tag"><i class="dot" style="background:${STATUS_COLORS[r.status]}"></i>${esc(statusLabel(r.status))}</div>
+    </button></li>`).join("") +
+    (sorted.length > LIST_LIMIT ? `<li class="more">Showing the first ${LIST_LIMIT}. Use the filters or search to narrow.</li>` : "");
+  $("results").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => openCard(state.byId.get(b.dataset.id), true)));
+}
+
+function openCard(r, fly) {
+  if (!r) return;
+  const dl = [
+    ["Industry", industryLabel(r.industry)],
+    ["Address", `${r.address}, ${r.city}, ${state.meta.region.id.toUpperCase()} ${r.zip}`],
+    r.phone && ["Phone", r.phone],
+    r.parent && ["Operator / parent", r.parent],
+    r.pe_sponsor && ["PE sponsor", r.pe_sponsor],
+    r.owners.length && ["Owners (CMS)", r.owners.slice(0, 8).join("; ") + (r.owners.length > 8 ? ` … +${r.owners.length - 8} more` : "")],
+    r.size && ["Size", `${r.size} ${r.size_unit}`],
+    r.rating && ["CMS rating", `${r.rating} of 5 stars`],
+    ["Profit status", r.profit_status],
+    r.geo_precision === "zip" && ["Map pin", "Approximate (ZIP centroid)"],
+  ].filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  $("card-body").innerHTML = `
+    <h2 id="card-title">${esc(r.name)}</h2>
+    <span class="badge" style="background:${STATUS_COLORS[r.status]}">${esc(statusLabel(r.status))}</span>
+    <p class="evidence">${esc(r.evidence)}</p>
+    <dl>${dl}</dl>`;
+  if (!$("card").open) $("card").showModal();
+  if (fly && state.map) state.map.jumpTo({ center: [r.lon, r.lat], zoom: Math.max(state.map.getZoom(), 12) });
+}
+
+const geojson = (rows) => ({
+  type: "FeatureCollection",
+  features: rows.map((r) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r.lon, r.lat] }, properties: { id: r.id, status: r.status } })),
+});
+
+function initMap() {
+  const [lon, lat, zoom] = state.meta.region.view;
+  const map = new maplibregl.Map({ container: "map", style: STYLE, center: [lon, lat], zoom });
+  state.map = map;
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  map.on("load", () => {
+    map.addSource("facilities", { type: "geojson", data: geojson([]) });
+    const color = ["match", ["get", "status"], ...Object.entries(STATUS_COLORS).flat(), "#a8a29e"];
+    map.addLayer({
+      id: "facilities", type: "circle", source: "facilities",
+      layout: { "circle-sort-key": ["match", ["get", "status"], "pe", 5, "possible_pe", 4, 1] },
+      paint: {
+        "circle-color": color, "circle-opacity": 0.85,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 3, 10, 6, 14, 9],
+        "circle-stroke-color": "#fff", "circle-stroke-width": 1,
+      },
+    });
+    map.on("click", "facilities", (e) => openCard(state.byId.get(e.features[0].properties.id), false));
+    map.on("mouseenter", "facilities", () => { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", "facilities", () => { map.getCanvas().style.cursor = ""; });
+    state.mapReady = true;
+    update();
+  });
+}
+
+const updateMap = (shown) => { if (state.mapReady) state.map.getSource("facilities").setData(geojson(shown)); };
+
+// Filters live in the URL hash so a view can be shared: #i=nursing_home,dialysis&s=pe,possible_pe&q=...
+function writeHash() {
+  const active = state.meta.industries.filter((i) => i.status === "active");
+  const p = new URLSearchParams();
+  if (state.industries.size !== active.length) p.set("i", [...state.industries].join(","));
+  if (state.statuses.size !== state.meta.statuses.length) p.set("s", [...state.statuses].join(","));
+  if (state.q) p.set("q", state.q);
+  history.replaceState(null, "", p.toString() ? `#${p}` : location.pathname + location.search);
+}
+
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const active = new Set(state.meta.industries.filter((i) => i.status === "active").map((i) => i.id));
+  if (p.has("i")) state.industries = new Set(p.get("i").split(",").filter((x) => active.has(x)));
+  if (p.has("s")) state.statuses = new Set(p.get("s").split(","));
+  if (p.has("q")) { state.q = p.get("q"); $("q").value = state.q; }
+  renderChips();
+  update();
+}
+
+main().catch((e) => { $("summary").textContent = `Could not load data: ${e.message}`; });

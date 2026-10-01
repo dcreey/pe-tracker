@@ -1,0 +1,57 @@
+# One entry per industry the site can filter by. `status: active` industries have a pipeline
+# source and appear in the filter with data; `planned` ones show as "coming soon".
+# `source` says where the facility list and ownership signal come from.
+industries:
+  nursing_home:
+    label: Nursing homes
+    group: Long-term care
+    status: active
+    color: "#c2410c"
+    source: CMS Provider Data (Provider Information + Ownership, with chain affiliation)
+    ownership_signal: federal ownership disclosures (owner names, chain)
+  dialysis:
+    label: Dialysis centers
+    group: Kidney care
+    status: active
+    color: "#7c3aed"
+    source: CMS Dialysis Facility Compare
+    ownership_signal: chain organization named by CMS
+  hospice:
+    label: Hospice
+    group: Home & hospice care
+    status: active
+    color: "#0f766e"
+    source: CMS Hospice General Information
+    ownership_signal: profit status only (owner files not yet joined)
+  home_health:
+    label: Home health agencies
+    group: Home & hospice care
+    status: active
+    color: "#0369a1"
+    source: CMS Home Health Care Agencies
+    ownership_signal: profit status only (owner files not yet joined)
+  dentist:
+    label: Dentists
+    group: Dental & vet
+    status: planned
+    source: CMS NPPES (taxonomy 1223*) + website scrape and classification
+  veterinarian:
+    label: Veterinarians
+    group: Dental & vet
+    status: planned
+    source: Overture Maps Places + website scrape and classification
+  physician_specialty:
+    label: Physician specialties
+    group: Physician practices
+    status: planned
+    source: CMS NPPES taxonomy codes (dermatology, orthopedics, GI, ophthalmology, ...)
+  home_services:
+    label: Home services (HVAC, plumbing, ...)
+    group: Other
+    status: planned
+    source: Overture Maps Places + website scrape and classification
+  funeral:
+    label: Funeral homes
+    group: Other
+    status: planned
+    source: Overture Maps Places + website scrape and classification
