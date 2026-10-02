@@ -3,8 +3,9 @@
 # classify as "pe" but are shown with an "unverified" note in the site.
 #
 # `match` is a case-insensitive regex tested against those names.
-# An entry with a `sponsor` classifies as "pe"; without one it classifies as "corporate" (a known
-# chain, ownership not established as PE). Matching runs over a place's name, brand, CMS chain /
+# An entry with a `sponsor` classifies as "pe" if `reviewed: true`, else "possible_pe". Without a
+# sponsor it classifies as "corporate" (a known chain, not established as PE), unless it has
+# `suspected_pe: true` (believed PE-backed, sponsor not yet identified), which gives "possible_pe". Matching runs over a place's name, brand, CMS chain /
 # owner names, and (dentists, vets) text signals and outbound-link domains scraped from its website.
 firms:
   - match: "\\bUS RENAL CARE\\b|\\bU\\.?S\\.? RENAL\\b"
@@ -32,7 +33,7 @@ firms:
   - {match: "smile\\s*doctors", parent: Smile Doctors}
   - {match: "dental\\s*365", parent: Dental365}
   # --- Veterinary chains ---
-  - {match: "\\bvetcor\\b", parent: VetCor, note: "Flagged by the project owner as likely PE-backed; sponsor not yet researched."}
+  - {match: "\\bvetcor\\b", parent: VetCor, suspected_pe: true, note: "Flagged by the project owner as likely PE-backed; sponsor not yet researched."}
   - {match: "rarebreed", parent: Rarebreed Veterinary Partners}
   - {match: "encore\\s*vet", parent: Encore Vet Group}
   - {match: "\\bvca\\b", parent: VCA Animal Hospitals (Mars)}

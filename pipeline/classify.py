@@ -44,6 +44,9 @@ def _firm_result(hit: str, f: dict, confidence: str, via: str) -> dict:
     if f.get("sponsor"):  # unreviewed: never asserted as PE (see CLAUDE.md), surfaced for review
         return {"status": "possible_pe", "parent": f["parent"], "pe_sponsor": None, "confidence": "low",
                 "evidence": f"{via} “{hit}” matches {f['parent']}, reportedly backed by {f['sponsor']}; sponsor not yet reviewed"}
+    if f.get("suspected_pe"):  # believed PE-backed but the sponsor isn't identified yet
+        return {"status": "possible_pe", "parent": f["parent"], "pe_sponsor": None, "confidence": "low",
+                "evidence": f"{via} “{hit}” matches {f['parent']}, believed to be private equity-backed (sponsor not yet identified; unreviewed)"}
     return {"status": "corporate", "parent": f["parent"], "pe_sponsor": None, "confidence": confidence,
             "evidence": f"{via} “{hit}” matches the {f['parent']} chain"}
 
