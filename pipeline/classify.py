@@ -20,10 +20,12 @@ import polars as pl
 import yaml
 
 from . import paths
+from .names import slug
 from .region import Region
 
 STATUSES = ["pe", "possible_pe", "corporate", "independent", "nonprofit", "unknown"]
-CMS_ENRICHED = {"nursing_home", "dialysis"}  # the source itself tells us chain / owners
+CMS_ENRICHED = {"nursing_home", "dialysis", "hospice", "home_health"}  # the source itself tells us chain / owners
+OWNER_FILE = {"hospice", "home_health"}  # ownership comes from PECOS owner records (no chain field)
 SCRAPED = {"dentist", "veterinarian"}  # ownership comes from the practice's own website
 
 
@@ -46,7 +48,7 @@ def _firm_result(hit: str, f: dict, confidence: str, via: str) -> dict:
             "evidence": f"{via} “{hit}” matches the {f['parent']} chain"}
 
 
-def classify_row(r: dict, web: dict | None, firms, weak, skip) -> dict:
+def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict) -> dict:
     names = [("CMS/source name", n) for n in [r["name"], r["chain"], *(o["name"] for o in r["owners"])] if n]
     if web and web["scrape_status"] in ("ok", "wayback"):
         names += [("Website text", n) for n in web["signals"]] + [("Website link", n) for n in web["link_domains"]]
@@ -58,6 +60,12 @@ def classify_row(r: dict, web: dict | None, firms, weak, skip) -> dict:
     if r["profit_status"] in ("nonprofit", "government"):
         return {"status": "nonprofit", "parent": r["chain"] or None, "pe_sponsor": None, "confidence": "high",
                 "evidence": f"Listed as {r['profit_status']} by CMS"}
+    for o in r["owners"]:  # owners' own filings with CMS: "I am a private equity company"
+        # Only the private-equity flag counts: "investment firm" also covers passive index funds
+        # (State Street, BlackRock) that appear as indirect owners of public companies.
+        if "private_equity" in (o["flags"] or []):
+            return {"status": "possible_pe", "parent": o["name"], "pe_sponsor": None, "confidence": "medium",
+                    "evidence": f"Owner “{o['name']}” reports to CMS that it is a private equity company (self-reported; not reviewed)"}
     for _, n in names[1:] if r["industry"] in SCRAPED else names:
         if r["industry"] in CMS_ENRICHED and any(rx.search(n) for rx in weak) and not any(rx.search(n) for rx in skip):
             return {"status": "possible_pe", "parent": r["chain"] or n, "pe_sponsor": None, "confidence": "low",
@@ -68,9 +76,17 @@ def classify_row(r: dict, web: dict | None, firms, weak, skip) -> dict:
                     "evidence": f"Checked {web['pages']} website page(s): no known chain or owner named. Not proof of independence."}
         why = {"robots_blocked": "website disallows automated access", "failed": "website could not be fetched"}.get(web["scrape_status"] if web else "", "website not checked yet" if r["website"] else "no website listed")
         return {"status": "unknown", "parent": None, "pe_sponsor": None, "confidence": "low", "evidence": f"Ownership unknown: {why}"}
-    if r["industry"] not in CMS_ENRICHED:
-        return {"status": "unknown", "parent": None, "pe_sponsor": None, "confidence": "low",
-                "evidence": "CMS lists this as for-profit; no ownership data joined yet"}
+    if r["industry"] in OWNER_FILE:
+        if not r["ownership_known"]:
+            return {"status": "unknown", "parent": None, "pe_sponsor": None, "confidence": "low",
+                    "evidence": "Not found in CMS's owner records (PECOS)"}
+        multi = [(national.get((r["industry"], slug(o["name"])), 0), o["name"]) for o in r["owners"] if o["role"] == "owner"]
+        n, name = max(multi, default=(0, ""))
+        if n >= 2:
+            return {"status": "corporate", "parent": name, "pe_sponsor": None, "confidence": "high",
+                    "evidence": f"Owned by {name}, which CMS lists as an owner of {n} {r['industry'].replace('_', ' ')} providers nationwide"}
+        return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "high",
+                "evidence": "CMS owner records show no organization that owns other providers of this type"}
     if r["chain"]:
         return {"status": "corporate", "parent": r["chain"], "pe_sponsor": None, "confidence": "high",
                 "evidence": f"Part of the {r['chain']} chain per CMS"}
@@ -84,7 +100,9 @@ def run(region: Region) -> None:
     web_path = region.staged / "web_signals.parquet"
     web = {r["id"]: r for r in pl.read_parquet(web_path).iter_rows(named=True)} if web_path.exists() else {}
     firms, weak, skip = _load()
-    res = [classify_row(r, web.get(r["id"]), firms, weak, skip) for r in df.iter_rows(named=True)]
+    nat = pl.read_parquet(paths.SHARED / "owner_national.parquet")
+    national = {(i, k): n for i, k, n in nat.iter_rows()}
+    res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national) for r in df.iter_rows(named=True)]
     new = ["status", "parent", "pe_sponsor", "evidence", "confidence"]
     df = df.select([c for c in df.columns if c not in new]).hstack(pl.DataFrame(res, schema={c: pl.String for c in new}))
     df.write_parquet(path)

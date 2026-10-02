@@ -15,6 +15,7 @@ import yaml
 
 from . import paths
 from .classify import STATUSES
+from .names import pretty, slug
 from .region import Region, industries
 
 LABELS = {
@@ -29,24 +30,6 @@ COLUMNS = ["id", "industry", "name", "address", "city", "zip", "phone", "lat", "
 GENERIC = set("""healthcare health care senior living group management mgmt operations operating operator services service
 network partners rehab rehabilitation nursing center centers home homes facility facilities investments investment
 properties property realty capital ec opco propco holdings holding of the and""".split())
-SUFFIX = re.compile(r"\b(inc|llc|l l c|lp|l p|llp|ltd|corp|corporation|co|company|the|holdings?)\b")
-
-
-def slug(name: str) -> str:
-    """Stable id for an owner so "US Renal Care, Inc." and "US Renal Care" are one entity."""
-    s = re.sub(r"[^a-z0-9 ]", " ", name.lower())
-    s = SUFFIX.sub(" ", s)
-    return "-".join(s.split())
-
-
-def pretty(name: str) -> str:
-    """CMS gives ALL CAPS; title-case it but keep legal suffixes upper."""
-    if name != name.upper():
-        return name
-    t = name.title()
-    return re.sub(r"\b(Llc|Lp|Llp|Lllp|Inc|Ii|Iii|Iv|Snf|Opco|Propco|Hc|Usa|Us)\b", lambda m: m.group(1).upper(), t)
-
-
 def run(region: Region) -> None:
     df = pl.read_parquet(region.staged / "facilities.parquet")
     placed = df.filter(pl.col("lat").is_not_null())
@@ -57,12 +40,15 @@ def run(region: Region) -> None:
 
     rows = [dict(zip(COLUMNS, row)) for row in placed.select(COLUMNS).iter_rows()]
     entities: dict[str, dict] = {}
+    nat = {}  # slug -> {industry: facilities nationwide}, from the PECOS owner files
+    for i, k, n in pl.read_parquet(paths.SHARED / "owner_national.parquet").iter_rows():
+        nat.setdefault(k, {})[i] = n
 
     def entity(name: str, kind: str, r: dict, role: str | None = None) -> str:
         e = slug(name)
         if not e:
             return ""
-        ent = entities.setdefault(e, {"name": pretty(name), "kind": kind, "industries": {}, "statuses": {}, "ids": [], "national": None})
+        ent = entities.setdefault(e, {"name": pretty(name), "kind": kind, "industries": {}, "statuses": {}, "ids": [], "national": None, "flags": [], "nat": nat.get(e, {})})
         if r["id"] not in ent["ids"]:
             ent["ids"].append(r["id"])
             ent["industries"][r["industry"]] = ent["industries"].get(r["industry"], 0) + 1
@@ -75,7 +61,11 @@ def run(region: Region) -> None:
         r["lat"], r["lon"] = round(r["lat"], 5), round(r["lon"], 5)
         owners = []
         for o in r["owners"]:
-            owners.append({"n": pretty(o["name"]), "e": entity(o["name"], "owner", r), "role": o["role"], "pct": o["pct"], "since": o["since"]})
+            e = entity(o["name"], "owner", r)
+            for f in o["flags"] or []:
+                if e and f not in entities[e]["flags"]:
+                    entities[e]["flags"].append(f)
+            owners.append({"n": pretty(o["name"]), "e": e, "role": o["role"], "pct": o["pct"], "since": o["since"]})
         r["owners"] = owners
         # Chain/operator (CMS chain, Overture brand, or a parent found by the classifier).
         parent = r["parent"] or r["chain"]

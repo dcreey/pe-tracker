@@ -217,11 +217,17 @@ function openOwner(e) {
     ? `<h3>Companies under ${esc(ent.name)}</h3><ul class="owners">${children.map(([c, v]) => `<li>${ownerLink(c, v.name)}</li>`).join("")}</ul>` : "";
   const up = ent.parent && state.owners[ent.parent]
     ? `<p class="note part-of">Part of ${ownerLink(ent.parent, state.owners[ent.parent].name)}</p>` : "";
+  const FLAG = { private_equity: "a private equity company", investment_firm: "an investment firm", reit: "a REIT", holding_company: "a holding company", management_company: "a management services company", chain_office: "a chain home office" };
+  const flagNote = (ent.flags ?? []).length
+    ? `<p class="note">Reports to CMS that it is ${ent.flags.map((f) => FLAG[f]).join(", ")} (self-reported).</p>` : "";
+  const natInd = Object.entries(ent.nat ?? {}).sort((a, b) => b[1] - a[1]);
+  const natNote = natInd.length
+    ? `<h3>Nationwide (CMS owner records)</h3><div class="stat-row">${natInd.map(([i, n]) => `${esc(industryLabel(i))} <b>${n}</b>`).join(" · ")}</div>` : "";
   const nat = ent.national && ent.national > total ? `<p class="note">CMS lists ${ent.national} facilities in this chain nationwide; the counts here are Illinois only.</p>` : "";
   $("owner-body").innerHTML = `
     <h2>${esc(ent.name)}</h2>
     <div class="kind">${ent.kind === "owner" ? "Owner named in CMS ownership filings" : "Operator / chain"} · ${total} Illinois ${total === 1 ? "facility" : "facilities"}</div>
-    ${up}${ent.sponsor ? `<p class="note">${esc(sponsorText(ent.sponsor))}</p>` : ""}${nat}${kids}
+    ${up}${flagNote}${ent.sponsor ? `<p class="note">${esc(sponsorText(ent.sponsor))}</p>` : ""}${nat}${natNote}${kids}
     <h3>By industry</h3>
     ${inds.map(([i, n]) => `<div class="ind-row"><span>${esc(industryLabel(i))}</span><b>${n}</b><span class="track"><i style="width:${(n / total) * 100}%;background:${color(i)}"></i></span></div>`).join("")}
     <h3>By ownership status</h3>${stat}

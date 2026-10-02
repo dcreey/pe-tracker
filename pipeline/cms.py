@@ -32,7 +32,7 @@ DATASETS = {
 
 # One organization named in a facility's ownership disclosure. `role` is CMS's wording
 # simplified to owner / manager / affiliate / other; `pct` is None when CMS gives no number.
-OWNER = pl.Struct({"name": pl.String, "role": pl.String, "pct": pl.Float64, "since": pl.String})
+OWNER = pl.Struct({"name": pl.String, "role": pl.String, "pct": pl.Float64, "since": pl.String, "flags": pl.List(pl.String)})
 
 SCHEMA = {
     "id": pl.String, "industry": pl.String, "name": pl.String, "address": pl.String,
@@ -41,6 +41,7 @@ SCHEMA = {
     "chain": pl.String, "chain_size": pl.Int64,
     "owners": pl.List(OWNER), "source": pl.String, "source_id": pl.String,
     "website": pl.String, "lat": pl.Float64, "lon": pl.Float64,
+    "ownership_known": pl.Boolean,
 }
 
 
@@ -98,7 +99,7 @@ def _row(industry: str, source_id: str, name, address, city, state, zip_, phone,
         "size": kw.get("size"), "size_unit": kw.get("size_unit"), "rating": kw.get("rating"),
         "chain": _clean(kw.get("chain")), "chain_size": kw.get("chain_size"), "owners": kw.get("owners") or [],
         "source": kw["source"], "source_id": source_id,
-        "website": "", "lat": None, "lon": None,
+        "website": "", "lat": None, "lon": None, "ownership_known": industry in ("nursing_home", "dialysis"),
     }
 
 
@@ -126,7 +127,7 @@ def nursing_homes(region: Region, force: bool) -> list[dict]:
             continue
         since = re.sub(r"^since\s+", "", o.get("association_date") or "")
         role = _role(o["role_played_by_owner_or_manager_in_facility"])
-        entry = {"name": o["owner_name"].strip(), "role": role, "pct": _pct(o["ownership_percentage"]), "since": since}
+        entry = {"name": o["owner_name"].strip(), "role": role, "pct": _pct(o["ownership_percentage"]), "since": since, "flags": []}
         owners.setdefault(o["cms_certification_number_ccn"], {})[(entry["name"], role)] = entry
     out = []
     for r in info:
@@ -177,6 +178,36 @@ def home_health(region: Region, force: bool) -> list[dict]:
 LOADERS = {"nursing_home": nursing_homes, "dialysis": dialysis, "hospice": hospice, "home_health": home_health}
 
 
+def enrich_from_pecos(rows: list[dict], force: bool) -> None:
+    """Hospice/home-health owners and nursing-home owner flags from the PECOS All Owners files."""
+    from . import pecos
+
+    national = []
+    for industry in ("hospice", "home_health", "nursing_home"):
+        by_ccn, known, counts = pecos.load(industry, force)
+        national += [{"industry": industry, "key": k, "n": n} for k, n in counts.items()]
+        hit = 0
+        for r in rows:
+            if r["industry"] != industry:
+                continue
+            recs = by_ccn.get(r["source_id"], [])
+            if industry == "nursing_home":  # keep CMS provider-data owners; add the self-reported flags
+                flags = {x["name"].upper(): x["flags"] for x in recs}
+                for o in r["owners"]:
+                    o["flags"] = flags.get(o["name"].upper(), [])
+                have = {o["name"].upper() for o in r["owners"]}
+                r["owners"] += [{"name": x["name"], "role": _role(x["role"]), "pct": x["pct"], "since": x["since"], "flags": x["flags"]}
+                                for x in recs if x["name"].upper() not in have]
+                continue
+            r["owners"] = sorted(
+                ({"name": x["name"], "role": _role(x["role"]), "pct": x["pct"], "since": x["since"], "flags": x["flags"]} for x in recs),
+                key=lambda e: (e["role"] != "owner", -(e["pct"] or 0), e["name"]))
+            r["ownership_known"] = r["source_id"] in known
+            hit += r["ownership_known"]
+        print(f"  {industry}: PECOS owner records for {hit}" if industry != "nursing_home" else f"  {industry}: PECOS flags merged", flush=True)
+    pl.DataFrame(national, schema={"industry": pl.String, "key": pl.String, "n": pl.Int64}).write_parquet(paths.ensure(paths.SHARED) / "owner_national.parquet")
+
+
 def run(region: Region, force: bool = False) -> None:
     from . import overture
 
@@ -185,6 +216,7 @@ def run(region: Region, force: bool = False) -> None:
         got = loader(region, force)
         print(f"  {industry}: {len(got)} facilities", flush=True)
         rows += got
+    enrich_from_pecos(rows, force)
     got = overture.rows(region, force)
     print(f"  dentist + veterinarian (Overture): {len(got)} places", flush=True)
     rows += got

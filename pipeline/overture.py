@@ -14,9 +14,14 @@ from .cms import SCHEMA, _clean
 from .region import Region
 
 CATALOG = "https://stac.overturemaps.org/catalog.json"
+# Overture's own category names ("dental_clinic" is by far the biggest dental one, and does not
+# contain the word "dentist"). Labs, supply stores and schools are deliberately left out.
 INDUSTRY = {
-    "general_dentistry": "dentist", "cosmetic_dentistry": "dentist", "pediatric_dentistry": "dentist",
+    "dental_clinic": "dentist", "general_dentistry": "dentist", "cosmetic_dentistry": "dentist",
+    "pediatric_dentistry": "dentist", "orthodontics": "dentist", "oral_and_maxillofacial_surgery": "dentist",
+    "endodontics": "dentist", "periodontics": "dentist", "dental_hygiene": "dentist",
     "veterinarian": "veterinarian", "animal_hospital": "veterinarian", "veterinary_care": "veterinarian",
+    "emergency_pet_hospital": "veterinarian",
 }
 # Rough state bounding boxes keep the S3 scan small; the exact filter is the address region.
 BBOX = {"IL": (-91.6, 36.9, -87.4, 42.6)}
