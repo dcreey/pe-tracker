@@ -1,0 +1,12 @@
+# Names that show up on practice legal pages but are NOT owners: website/booking/marketing
+# vendors, insurers, platforms, associations, government. Matching candidates are kept in
+# web_candidates.parquet but marked as "vendor", not flagged on the map. Extend as you clean.
+vendors:
+  - "officite|imatrix|prosites|weave\\b|sesame|patientpop|demandforce|solutionreach|lighthouse\\s*360|smile\\s*reminder|dental\\s*marketing|vetsource|petdesk|ourvet|covetrus|idexx|vetstreet|vitalpet|gravity\\s*summit|doctor\\s*multimedia|crown\\s*peak|\\bpbhs\\b|sagapixel|henry\\s*schein|patterson|zocdoc|yelp|healthgrades"
+  - "wix|squarespace|godaddy|wordpress|shopify|google|facebook|instagram|twitter|linkedin|youtube|tiktok|apple|microsoft|amazon|cloudflare|recaptcha|jquery|bootstrap|adobe|mailchimp|constant\\s*contact|hubspot|stripe|paypal|square\\b"
+  - "carecredit|cherry|sunbit|synchrony|lending\\s*club|alphaeon|comenity|scratchpay|wellsfargo|wells\\s*fargo"
+  - "american\\s*dental\\s*association|\\bada\\b|aaha|avma|american\\s*veterinary|american\\s*academy|department\\s*of|\\bidfpr\\b|u\\.?s\\.?\\s*department|federal\\s*trade|\\bhhs\\b|\\bhipaa\\b|\\bocr\\b|illinois\\s*state|illinois\\s*department"
+  - "delta\\s*dental|cigna|aetna|metlife|united\\s*healthcare|humana|guardian|anthem|blue\\s*cross|principal|ameritas|dentaquest|careington|trupanion|petplan|nationwide|embrace"
+  - "mh\\s*sub|align\\s*technology|invisalign|boehringer|zoetis|elanco|hill'?s|purina|royal\\s*canin|\\bmars\\b|\\bmerck\\b|petco\\s*animal\\s*supplies|tractor\\s*supply|\\bchewy\\b|\\bpetsmart\\b|\\bpetsense\\b|digital\\s*advertising|interactive\\s*digital|network\\s*advertising|ocr|united\\s*states|national\\s*casualty|reputation\\s*management|social\\s*media|\\bseo\\b"
+  - "dental\\s*society|veterinary\\s*medical\\s*association|\\bsociety\\b|association|academy|fraternity|institute|\\bboard\\b|council|foundation|\\bcollege\\b|universit|\\bschool\\b"
+  - "chamber|rotary|lions\\s*club|\\bclub\\b|committee|marching|study\\s*group|\\bagency\\b|marketing|\\bmedia\\b|digital|web\\s*design|studio|aaoms|acoms|\\boms\\b|\\bdso\\b\\s*(?:summit|conference)|\\bserver"

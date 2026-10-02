@@ -4,14 +4,15 @@
 "use strict";
 
 const STATUS_COLORS = {
-  pe: "#dc2626", possible_pe: "#f59e0b", corporate: "#64748b",
+  pe: "#dc2626", possible_pe: "#f59e0b", possible_parent: "#a855f7", corporate: "#64748b",
   independent: "#16a34a", nonprofit: "#0ea5e9", unknown: "#a8a29e",
 };
 const STATUS_HELP = {
   pe: "Verified private-equity owner",
   possible_pe: "Name looks like an investment vehicle; unconfirmed",
+  possible_parent: "The practice's own legal pages name an outside company that may own or run it; a lead, not a finding",
 };
-const STATUS_ORDER = ["pe", "possible_pe", "corporate", "independent", "nonprofit", "unknown"];
+const STATUS_ORDER = ["pe", "possible_pe", "possible_parent", "corporate", "independent", "nonprofit", "unknown"];
 const LIST_LIMIT = 60;
 const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 
@@ -266,7 +267,7 @@ function initMap() {
     const color = ["match", ["get", "status"], ...Object.entries(STATUS_COLORS).flat(), "#a8a29e"];
     map.addLayer({
       id: "facilities", type: "circle", source: "facilities",
-      layout: { "circle-sort-key": ["match", ["get", "status"], "pe", 5, "possible_pe", 4, 1] },
+      layout: { "circle-sort-key": ["match", ["get", "status"], "pe", 5, "possible_pe", 4, "possible_parent", 3, 1] },
       paint: {
         "circle-color": color, "circle-opacity": 0.85,
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 3, 10, 6, 14, 9],

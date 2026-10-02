@@ -3,6 +3,8 @@
 status (the thing the site filters on):
   pe           a name matches a *reviewed* (`reviewed: true`) entry in config/pe_firms.yaml with a sponsor
   possible_pe  unreviewed sponsor entry, or an owner/chain name that looks like an investment vehicle
+  possible_parent  the practice's own legal/about pages name an entity (not on our chain list) that appears
+               to own, operate or manage it; a lead to review, not a finding
   corporate    part of a known multi-facility chain, no PE sponsor established
   independent  checked and no chain/owner found. For scraped industries this is NOT proof:
                see `confidence`
@@ -20,10 +22,11 @@ import polars as pl
 import yaml
 
 from . import paths
+from . import candidates
 from .names import slug
 from .region import Region
 
-STATUSES = ["pe", "possible_pe", "corporate", "independent", "nonprofit", "unknown"]
+STATUSES = ["pe", "possible_pe", "possible_parent", "corporate", "independent", "nonprofit", "unknown"]
 CMS_ENRICHED = {"nursing_home", "dialysis", "hospice", "home_health"}  # the source itself tells us chain / owners
 OWNER_FILE = {"hospice", "home_health"}  # ownership comes from PECOS owner records (no chain field)
 SCRAPED = {"dentist", "veterinarian"}  # ownership comes from the practice's own website
@@ -55,13 +58,13 @@ def _snippet(text: str, m: re.Match, pad: int = 90) -> str:
     return " ".join(text[max(0, m.start() - pad): m.end() + pad].split())
 
 
-def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str = "") -> dict:
-    res = _classify(r, web, firms, weak, skip, national, text)
-    res["review_lead"] = " | ".join(web["leads"])[:300] if web and web["leads"] and res["status"] in ("independent", "unknown", "corporate") else ""
+def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str = "", cands: list | None = None) -> dict:
+    res = _classify(r, web, firms, weak, skip, national, text, cands or [])
+    res["review_lead"] = " | ".join(web["leads"])[:300] if web and web.get("leads") and res["status"] in ("independent", "unknown", "corporate", "possible_parent") else ""
     return res
 
 
-def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str) -> dict:
+def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str, cands: list) -> dict:
     names = [("CMS/source name", n) for n in [r["name"], r["chain"], *(o["name"] for o in r["owners"])] if n]
     if web and web["scrape_status"] in ("ok", "wayback"):
         names += [("Website text", n) for n in web["signals"]] + [("Website link", n) for n in web["link_domains"]]
@@ -88,6 +91,12 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
             return {"status": "possible_pe", "parent": r["chain"] or n, "pe_sponsor": None, "confidence": "low",
                     "evidence": f"Owner “{n}” looks like an investment vehicle; not confirmed"}
     if r["industry"] in SCRAPED:
+        if cands:  # a name we have never seen, but the practice's own legal pages tie it to the practice
+            c = cands[0]
+            n = c["places"]
+            return {"status": "possible_parent", "parent": c["name"], "pe_sponsor": None,
+                    "confidence": "medium" if c["strength"] == "strong" and n >= 2 else "low",
+                    "evidence": f"Practice pages say “{c['snippet']}”: possible outside owner “{c['name']}” (named on {n} practice{'s' if n != 1 else ''}; not on our chain list, unreviewed)"}
         if web and web["scrape_status"] in ("ok", "wayback"):
             return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "low",
                     "evidence": f"Checked {web['pages']} website page(s): no known chain or owner named. Not proof of independence."}
@@ -111,6 +120,34 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
             "evidence": "No chain affiliation in CMS data"}
 
 
+def find_candidates(df, texts: dict, firms, region: Region) -> dict[str, list[dict]]:
+    """Outside-owner candidates per place, from legal/about text. Everything found is saved to
+    web_candidates.parquet; only plausible ones (not vendors, not ubiquitous) are returned to flag."""
+    if not texts:
+        return {}
+    vendor_rx = candidates.vendor_rx()
+    names = dict(df.select("id", "name").iter_rows())
+    per = {i: candidates.extract(t, names.get(i, ""), vendor_rx) for i, t in texts.items()}
+    freq = candidates.frequency({i: [c for c in cs if not c["vendor"] and c["strength"] != "weak"] for i, cs in per.items()})
+    rows, flagged = [], {}
+    for i, cs in per.items():
+        for c in cs:
+            s = slug(c["name"])
+            on_list = any(rx.search(c["name"]) for rx, _ in firms)
+            common = freq[s] >= candidates.COMMON_AT
+            rows.append({"id": i, "name": c["name"], "slug": s, "strength": c["strength"], "snippet": c["snippet"],
+                         "vendor": c["vendor"], "common": common, "places": freq[s], "on_chain_list": on_list})
+            if not c["vendor"] and not common and c["strength"] != "weak":
+                flagged.setdefault(i, []).append({**c, "places": freq[s]})
+    schema = {"id": pl.String, "name": pl.String, "slug": pl.String, "strength": pl.String, "snippet": pl.String,
+              "vendor": pl.Boolean, "common": pl.Boolean, "places": pl.Int64, "on_chain_list": pl.Boolean}
+    pl.DataFrame(rows, schema=schema).write_parquet(region.staged / "web_candidates.parquet")
+    for cs in flagged.values():  # strongest cue first, then the name that appears on the most practices
+        cs.sort(key=lambda c: (c["strength"] != "strong", -c["places"]))
+    print(f"  outside-owner candidates: {len(rows)} saved, {len(flagged)} practices flagged")
+    return flagged
+
+
 def run(region: Region) -> None:
     path = region.staged / "facilities.parquet"
     df = pl.read_parquet(path)
@@ -121,7 +158,8 @@ def run(region: Region) -> None:
     national = {(i, k): n for i, k, n in nat.iter_rows()}
     tx_path = region.staged / "web_texts.parquet"
     texts = dict(pl.read_parquet(tx_path).iter_rows()) if tx_path.exists() else {}
-    res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national, texts.get(r["id"], "")) for r in df.iter_rows(named=True)]
+    cands = find_candidates(df, texts, firms, region)
+    res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national, texts.get(r["id"], ""), cands.get(r["id"])) for r in df.iter_rows(named=True)]
     new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead"]
     df = df.select([c for c in df.columns if c not in new]).hstack(pl.DataFrame(res, schema={c: pl.String for c in new}))
     df.write_parquet(path)
