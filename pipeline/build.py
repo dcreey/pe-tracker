@@ -19,7 +19,7 @@ from .names import pretty, slug
 from .region import Region, industries
 
 LABELS = {
-    "pe": "Private equity-backed", "possible_pe": "Possible PE (review)", "possible_parent": "Possible outside owner (review)", "corporate": "Corporate chain",
+    "pe": "Private equity-backed", "possible_pe": "Possible PE (review)", "possible_parent": "Possible chain or outside owner (review)", "corporate": "Corporate chain",
     "independent": "Independent", "nonprofit": "Nonprofit / government", "unknown": "Ownership not yet checked",
 }
 COLUMNS = ["id", "industry", "name", "address", "city", "zip", "phone", "lat", "lon", "geo_precision", "status",

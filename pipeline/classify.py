@@ -3,7 +3,7 @@
 status (the thing the site filters on):
   pe           a name matches a *reviewed* (`reviewed: true`) entry in config/pe_firms.yaml with a sponsor
   possible_pe  unreviewed sponsor entry, or an owner/chain name that looks like an investment vehicle
-  possible_parent  the practice's own legal/about pages name an entity (not on our chain list) that appears
+  possible_parent  its website is shared by other locations (a possible chain), or its own legal/about pages name an entity (not on our chain list) that appears
                to own, operate or manage it; a lead to review, not a finding
   corporate    part of a known multi-facility chain, no PE sponsor established
   independent  checked and no chain/owner found. For scraped industries this is NOT proof:
@@ -17,6 +17,7 @@ low: absence of signals).
 """
 
 import re
+from urllib.parse import urlparse
 
 import polars as pl
 import yaml
@@ -58,13 +59,13 @@ def _snippet(text: str, m: re.Match, pad: int = 90) -> str:
     return " ".join(text[max(0, m.start() - pad): m.end() + pad].split())
 
 
-def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str = "", cands: list | None = None) -> dict:
-    res = _classify(r, web, firms, weak, skip, national, text, cands or [])
+def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str = "", cands: list | None = None, shared: tuple | None = None) -> dict:
+    res = _classify(r, web, firms, weak, skip, national, text, cands or [], shared)
     res["review_lead"] = " | ".join(web["leads"])[:300] if web and web.get("leads") and res["status"] in ("independent", "unknown", "corporate", "possible_parent") else ""
     return res
 
 
-def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str, cands: list) -> dict:
+def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str, cands: list, shared: tuple | None = None) -> dict:
     names = [("CMS/source name", n) for n in [r["name"], r["chain"], *(o["name"] for o in r["owners"])] if n]
     if web and web["scrape_status"] in ("ok", "wayback"):
         names += [("Website text", n) for n in web["signals"]] + [("Website link", n) for n in web["link_domains"]]
@@ -91,6 +92,10 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
             return {"status": "possible_pe", "parent": r["chain"] or n, "pe_sponsor": None, "confidence": "low",
                     "evidence": f"Owner “{n}” looks like an investment vehicle; not confirmed"}
     if r["industry"] in SCRAPED:
+        if shared:  # same website as other practices at different addresses: a multi-location group
+            dom, n = shared
+            return {"status": "possible_parent", "parent": dom, "pe_sponsor": None, "confidence": "medium" if n >= 3 else "low",
+                    "evidence": f"Shares the website {dom} with {n - 1} other Illinois location{'s' if n > 2 else ''}: possibly part of a chain or group (not on our chain list; unreviewed)"}
         if cands:  # a name we have never seen, but the practice's own legal pages tie it to the practice
             c = cands[0]
             n = c["places"]
@@ -118,6 +123,38 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
                 "evidence": f"Part of the {r['chain']} chain per CMS"}
     return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "high",
             "evidence": "No chain affiliation in CMS data"}
+
+
+def registrable(website: str) -> str:
+    """vippetcare.com from locations.petvet.vippetcare.com/x (last two labels; fine for .com/.net/.org)."""
+    host = (urlparse(website if website.startswith("http") else f"https://{website}").hostname or "").lower().removeprefix("www.")
+    labels = host.split(".")
+    return ".".join(labels[-2:]) if len(labels) >= 2 else host
+
+
+def domain_groups(df, web: dict) -> dict[str, tuple[str, int]]:
+    """id -> (shared domain, locations) for dentists/vets whose website (or the site it redirects to) is
+    used by 2+ practices at different street addresses, excluding platform domains."""
+    cfg = yaml.safe_load((paths.CONFIG / "web_platforms.yaml").read_text())
+    skip, tlds, minloc = set(cfg["platforms"]), set(cfg["tlds"]), cfg["min_locations"]
+    sites: dict[str, set[str]] = {}
+    per_row: dict[str, set[str]] = {}
+    industry_of = dict(df.select("id", "industry").iter_rows())
+    for r in df.filter(pl.col("industry").is_in(list(SCRAPED)) & (pl.col("website") != "")).iter_rows(named=True):
+        doms = {registrable(r["website"])}
+        w = web.get(r["id"])
+        if w and w.get("final_host"):
+            doms.add(registrable(w["final_host"]))
+        doms = {d for d in doms if d and d not in skip and d.rsplit(".", 1)[-1] not in tlds}
+        per_row[r["id"]] = doms
+        for d in doms:  # a location is a distinct street address, so duplicate listings don't count
+            sites.setdefault(d, set()).add(re.sub(r"\W+", "", f"{r['address']}{r['zip']}".lower()))
+    out = {}
+    for i, doms in per_row.items():
+        best = max(((d, len(sites[d])) for d in doms), key=lambda x: x[1], default=None)
+        if best and best[1] >= minloc[industry_of[i]]:
+            out[i] = best
+    return out
 
 
 def find_candidates(df, texts: dict, firms, region: Region) -> dict[str, list[dict]]:
@@ -159,7 +196,9 @@ def run(region: Region) -> None:
     tx_path = region.staged / "web_texts.parquet"
     texts = dict(pl.read_parquet(tx_path).iter_rows()) if tx_path.exists() else {}
     cands = find_candidates(df, texts, firms, region)
-    res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national, texts.get(r["id"], ""), cands.get(r["id"])) for r in df.iter_rows(named=True)]
+    shared = domain_groups(df, web)
+    print(f"  shared-domain practices: {len(shared)}")
+    res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national, texts.get(r["id"], ""), cands.get(r["id"]), shared.get(r["id"])) for r in df.iter_rows(named=True)]
     new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead"]
     df = df.select([c for c in df.columns if c not in new]).hstack(pl.DataFrame(res, schema={c: pl.String for c in new}))
     df.write_parquet(path)

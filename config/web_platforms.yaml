@@ -1,0 +1,60 @@
+# Registrable domains shared by unrelated practices because they are website builders, booking /
+# financing / listing platforms or social pages, not chains. A shared domain NOT on this list
+# (and with 2+ distinct street addresses) flags the practices as a possible chain.
+# Add a domain here when you review a flagged one and it turns out to be a platform.
+platforms:
+  - hub.biz
+  - placeweb.site
+  - business.site
+  - vetstoria.com
+  - vetstreet.com
+  - withcherry.com
+  - ourvet.com
+  - myvetonline.com
+  - facebook.com
+  - instagram.com
+  - yelp.com
+  - healthgrades.com
+  - wixsite.com
+  - wix.com
+  - godaddysites.com
+  - squarespace.com
+  - weebly.com
+  - wordpress.com
+  - blogspot.com
+  - linktr.ee
+  - google.com
+  - zocdoc.com
+  - vitals.com
+  - webmd.com
+  - doximity.com
+  - linkedin.com
+  - youtube.com
+  - twitter.com
+  - x.com
+  - tiktok.com
+  - nextdoor.com
+  - mapquest.com
+  - bbb.org
+  - yellowpages.com
+  - manta.com
+  - patch.com
+  - carecredit.com
+  - scratchpay.com
+  - sunbit.com
+  # parked / expired domains (the practice's real site is gone) and registrars
+  - hugedomains.com
+  - expireddomains.com
+  - godaddy.com
+  - sedoparking.com
+  - dan.com
+  - afternic.com
+  - namebright.com
+  - covetruspharmacy.com
+  - vetsource.com
+  - petdesk.com
+# Minimum distinct street addresses sharing a website before a practice is flagged. Vets: any group.
+# Dentists: independent dentists often run two offices, so 3+.
+min_locations: {veterinarian: 2, dentist: 3}
+# Whole TLDs that are never a chain's own site
+tlds: [gov, edu, mil]
