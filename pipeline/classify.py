@@ -1,8 +1,8 @@
 """Decide, per facility, who owns it.
 
 status (the thing the site filters on):
-  pe           a name matches a curated entry in config/pe_firms.yaml that names a PE sponsor
-  possible_pe  an owner or chain name looks like an investment vehicle (weak signal, review it)
+  pe           a name matches a *reviewed* (`reviewed: true`) entry in config/pe_firms.yaml with a sponsor
+  possible_pe  unreviewed sponsor entry, or an owner/chain name that looks like an investment vehicle
   corporate    part of a known multi-facility chain, no PE sponsor established
   independent  checked and no chain/owner found. For scraped industries this is NOT proof:
                see `confidence`
@@ -36,10 +36,12 @@ def _load():
 
 
 def _firm_result(hit: str, f: dict, confidence: str, via: str) -> dict:
-    if f.get("sponsor"):
-        note = "" if f.get("reviewed") else " (unverified)"
+    if f.get("sponsor") and f.get("reviewed"):
         return {"status": "pe", "parent": f["parent"], "pe_sponsor": f["sponsor"], "confidence": confidence,
-                "evidence": f"{via} “{hit}” matches {f['parent']}, owned by {f['sponsor']}{note}"}
+                "evidence": f"{via} “{hit}” matches {f['parent']}, owned by {f['sponsor']}"}
+    if f.get("sponsor"):  # unreviewed: never asserted as PE (see CLAUDE.md), surfaced for review
+        return {"status": "possible_pe", "parent": f["parent"], "pe_sponsor": None, "confidence": "low",
+                "evidence": f"{via} “{hit}” matches {f['parent']}, reportedly backed by {f['sponsor']}; sponsor not yet reviewed"}
     return {"status": "corporate", "parent": f["parent"], "pe_sponsor": None, "confidence": confidence,
             "evidence": f"{via} “{hit}” matches the {f['parent']} chain"}
 
