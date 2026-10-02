@@ -139,7 +139,7 @@ function openCard(r, fly) {
     r.place_confidence != null && r.place_confidence < 0.5 && ["Listing", "Low-confidence listing (the business may have closed, moved or been renamed)"],
     r.change_note && ["Recent change", r.change_note],
     r.review_lead && ["Review lead", `Legal pages give a contact outside Illinois: “${r.review_lead}”`],
-  ].filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  ].filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("") + websiteRow(r);
   $("card-body").innerHTML = `
     <h2 id="card-title">${esc(r.name)}</h2>
     <span class="badge" style="background:${STATUS_COLORS[r.status]}">${esc(statusLabel(r.status))}</span>
@@ -148,6 +148,15 @@ function openCard(r, fly) {
   $("card-body").querySelectorAll(".owner-link").forEach((b) => b.addEventListener("click", () => { $("card").close(); openOwner(b.dataset.e); }));
   if (!$("card").open) $("card").showModal();
   if (fly && state.map) state.map.jumpTo({ center: [r.lon, r.lat], zoom: Math.max(state.map.getZoom(), 12) });
+}
+
+// Practice website as a link (http/https only; opens in a new tab without leaking the referrer).
+function websiteRow(r) {
+  if (!r.website) return "";
+  const url = /^https?:\/\//i.test(r.website) ? r.website : `https://${r.website}`;
+  let host;
+  try { host = new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; }
+  return `<dt>Website</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(host)}</a></dd>`;
 }
 
 const ROLE = { owner: "Owner", manager: "Managing", affiliate: "Affiliated party", other: "Other role" };
