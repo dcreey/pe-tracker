@@ -26,7 +26,7 @@ CUES = [
     ("medium", re.compile(r"\bContact\s+" + NAME + r"\s+\d{1,6}\s")),
     ("medium", re.compile(r"\b(?:site|website)\s+(?:is\s+)?(?:provided|published|maintained)\s+by\s+" + NAME)),
     # Any legal-entity name: kept for later cleanup but never flagged on its own (most are the practice's own LLC).
-    ("weak", re.compile(r"\b(" + r"[A-Z][\w&'’.\-]*(?:\s+[A-Z][\w&'’.\-]*){0,5},?\s+" + LEGAL_SUFFIX + r")\b")),
+    ("weak", re.compile(r"\b(" + r"[A-Z][\w&'’.\-]*(?:\s+[A-Z][\w&'’.\-]*){0,5},?\s+" + LEGAL_SUFFIX + r")(?!\w)")),
 ]
 STATES = set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split())
 TRIM = re.compile(r"[\s,.;:\-]+$")
@@ -65,7 +65,21 @@ def _clean_name(raw: str) -> str:
     return " ".join(parts)
 
 
-def extract(text: str, practice: str, vendor_rx) -> list[dict]:
+EMAIL_RX = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
+FREE_MAIL = {"gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "aol.com", "icloud.com", "comcast.net", "msn.com", "live.com", "me.com", "sbcglobal.net", "att.net"}
+
+
+def _near_practice(text: str, start: int, end: int, practice: str, window: int = 160) -> bool:
+    """Is the practice's own name within a short distance of this match? "<Practice> and <Entity>" is how
+    privacy policies name the legal entity that actually operates a practice."""
+    words = [w for w in re.findall(r"[A-Za-z]+", practice) if len(w) > 2 and w.lower() not in GENERIC_WORDS]
+    if len(words) < 2:
+        return False
+    ctx = text[max(0, start - window): end + window].lower()
+    return all(w.lower() in ctx for w in words[:3])
+
+
+def extract(text: str, practice: str, vendor_rx, website: str = "") -> list[dict]:
     """Candidates from one practice's legal/about text: [{name, cue, strength, snippet, vendor}]."""
     own = _tokens(practice)
     seen, out = set(), []
@@ -89,9 +103,20 @@ def extract(text: str, practice: str, vendor_rx) -> list[dict]:
                     strength = "weak"
             if strength != "weak" and len([w for w in name.split() if w.lower() not in {"of", "and", "&", "the"}]) < 2 and not re.search(LEGAL_SUFFIX + r"$", name):
                 strength = "weak"
+            if strength == "weak" and _near_practice(text, m.start(), m.end(), practice):
+                strength = "medium"
             out.append({"name": name, "strength": strength, "cue": rx.pattern[:30],
                         "snippet": " ".join(text[max(0, m.start() - 70): m.end() + 70].split()),
                         "vendor": bool(vendor_rx.search(name))})
+    # A privacy/terms contact email at someone else's domain: the policy is written by (and for) another company.
+    own_dom = ".".join(website.removeprefix("https://").removeprefix("http://").removeprefix("www.").split("/")[0].split(".")[-2:])
+    for m in EMAIL_RX.finditer(text):
+        dom = ".".join(m.group(1).lower().split(".")[-2:])
+        if dom in FREE_MAIL or dom == own_dom or dom in seen or vendor_rx.search(dom):
+            continue
+        seen.add(dom)
+        out.append({"name": dom, "strength": "medium", "cue": "contact email at another domain",
+                    "snippet": " ".join(text[max(0, m.start() - 110): m.end() + 80].split()), "vendor": False})
     return out
 
 

@@ -44,7 +44,7 @@ firms:
   - {match: "thrive\\s*pet", parent: Thrive Pet Healthcare}
   - {match: "mission\\s*veterinary", parent: Mission Veterinary Partners}
   - {match: "pathway\\s*vet", parent: Pathway Vet Alliance}
-  - {match: "southern\\s*veterinary\\s*partners", parent: Southern Veterinary Partners}
+  - {match: "southern\\s*veterinary\\s*partners|\\bSVP\\s+(?:California|Texas|Florida|[A-Z][a-z]+,?\\s+P\\.?C\\b)|svp\\.vet", parent: Southern Veterinary Partners, suspected_pe: true, note: "Flagged by the project owner as private equity-backed (SVP California, P.C.); sponsor not yet recorded."}
   - {match: "ameri\\s*vet\\b", parent: AmeriVet Partners}
   - {match: "heartland\\s*veterinary", parent: Heartland Veterinary Partners}
   - {match: "compassion[- ]first", parent: Compassion-First Pet Hospitals}

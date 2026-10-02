@@ -164,7 +164,8 @@ def find_candidates(df, texts: dict, firms, region: Region) -> dict[str, list[di
         return {}
     vendor_rx = candidates.vendor_rx()
     names = dict(df.select("id", "name").iter_rows())
-    per = {i: candidates.extract(t, names.get(i, ""), vendor_rx) for i, t in texts.items()}
+    sites = dict(df.select("id", "website").iter_rows())
+    per = {i: candidates.extract(t, names.get(i, ""), vendor_rx, sites.get(i, "")) for i, t in texts.items()}
     freq = candidates.frequency({i: [c for c in cs if not c["vendor"] and c["strength"] != "weak"] for i, cs in per.items()})
     rows, flagged = [], {}
     for i, cs in per.items():
