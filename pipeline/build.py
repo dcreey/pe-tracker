@@ -24,6 +24,11 @@ LABELS = {
 COLUMNS = ["id", "industry", "name", "address", "city", "zip", "phone", "lat", "lon", "geo_precision", "status",
            "parent", "pe_sponsor", "evidence", "profit_status", "size", "size_unit", "rating", "chain",
            "chain_size", "owners", "website", "confidence"]
+# Words that describe what a company does, not who it is. The brand is what comes before them:
+# "Aliya Healthcare" -> "aliya", so "Aliya Ec Holdings LLC" is clearly part of the same family.
+GENERIC = set("""healthcare health care senior living group management mgmt operations operating operator services service
+network partners rehab rehabilitation nursing center centers home homes facility facilities investments investment
+properties property realty capital ec opco propco holdings holding of the and""".split())
 SUFFIX = re.compile(r"\b(inc|llc|l l c|lp|l p|llp|ltd|corp|corporation|co|company|the|holdings?)\b")
 
 
@@ -83,6 +88,29 @@ def run(region: Region) -> None:
         if f and f.get("sponsor"):
             ent["sponsor"] = {"name": f["sponsor"], "reviewed": bool(f.get("reviewed"))}
         ent["total"] = len(ent["ids"])
+    # Parent -> child: an owner entity is a child of a chain when it carries the chain's brand
+    # AND at least half of the facilities it appears on are also the chain's (CMS sometimes
+    # labels a few of a family's facilities with a different brand). Both must hold, so an
+    # unrelated company that merely shares a word is never folded in.
+    chains = sorted((e for e, v in entities.items() if v["kind"] == "chain" and v["total"] >= 2), key=lambda e: -entities[e]["total"])
+    for e, ent in entities.items():
+        if ent["kind"] != "owner":
+            continue
+        toks = e.split("-")
+        for c in chains:
+            brand = []
+            for t in c.split("-"):
+                if t in GENERIC:
+                    break
+                brand.append(t)
+            if (c != e and brand and len("".join(brand)) >= 4 and toks[: len(brand)] == brand
+                    and len(set(ent["ids"]) & set(entities[c]["ids"])) * 2 >= len(ent["ids"])):
+                ent["parent"] = c
+                entities[c].setdefault("children", []).append(e)
+                break
+    for r in rows:
+        for o in r["owners"]:
+            o["via"] = bool(o["e"] and entities.get(o["e"], {}).get("parent") == r["parent_e"])
     # Drop entities that are just one facility's own name (a lone chain label adds nothing).
     for r in rows:
         if r["parent_e"] and entities[r["parent_e"]]["total"] < 2 and not entities[r["parent_e"]].get("sponsor"):

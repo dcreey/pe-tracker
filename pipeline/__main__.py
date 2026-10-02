@@ -34,6 +34,7 @@ def main() -> None:
     parser.add_argument("--region", default="il", help="region config in config/regions/ (default: il)")
     parser.add_argument("--force", action="store_true", help="re-download source data")
     parser.add_argument("--limit", type=int, default=100, help="scrape: max sites (split across dentists/vets); 0 = all")
+    parser.add_argument("--render", action="store_true", help="scrape: re-fetch JavaScript-rendered sites in a headless browser")
     parser.add_argument("--port", type=int, default=8080, help="port for `serve`")
     args = parser.parse_args()
 
@@ -46,7 +47,7 @@ def main() -> None:
         elif step == "geocode":
             geocode.run(region)
         elif step == "scrape":
-            scrape.run(region, limit=args.limit)
+            scrape.run(region, limit=args.limit, render=args.render)
         elif step == "classify":
             classify.run(region)
         elif step == "build":

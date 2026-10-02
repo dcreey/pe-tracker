@@ -98,3 +98,10 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .own-meta { display: block; font-size: 12px; color: var(--muted); }
 .card h3 { margin: 16px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 @media (max-width: 800px) { .owner-panel { top: auto; height: 60%; width: 100%; border-left: 0; border-top: 1px solid var(--line); } }
+
+.mini { display: inline-flex; width: 38px; height: 6px; margin-left: 6px; vertical-align: middle; border-radius: 3px; overflow: hidden; background: var(--line); }
+.mini i { display: block; height: 100%; }
+.via { list-style: none; margin: 6px 0 0 4px; padding: 0 0 0 12px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.via-label { font-size: 12px; color: var(--muted); }
+.fac-list .dot { margin-right: 4px; vertical-align: -1px; }
+.part-of { border-left-color: var(--accent); }

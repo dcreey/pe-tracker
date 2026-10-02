@@ -155,27 +155,41 @@ function indTags(ent) {
     .map(([i, n]) => `<span class="ind-tag">${esc(industryLabel(i))} ${n}</span>`).join("");
 }
 
+// Tiny stacked bar of an owner's facilities by ownership status, in the status colors.
+function miniBar(ent) {
+  const seg = state.meta.statuses.filter((s) => ent.statuses[s.id])
+    .map((s) => `<i style="flex:${ent.statuses[s.id]};background:${STATUS_COLORS[s.id]}" title="${esc(s.label)}: ${ent.statuses[s.id]}"></i>`).join("");
+  return `<span class="mini" aria-hidden="true">${seg}</span>`;
+}
+
 function ownerLink(e, name) {
   const ent = state.owners[e];
-  return ent ? `<button type="button" class="owner-link" data-e="${esc(e)}">${esc(name)}</button>${indTags(ent)}` : esc(name);
+  return ent ? `<button type="button" class="owner-link" data-e="${esc(e)}">${esc(name)}</button>${indTags(ent)}${miniBar(ent)}` : esc(name);
 }
 
 function ownersHtml(r) {
+  const meta = (roles, pct, since) => [[...new Set(roles)].join(", "), pct != null ? `${pct}% owned` : null, since ? `since ${since}` : null].filter(Boolean).join(" · ");
+  const merge = (list) => {  // one entry per owner, with every role it holds
+    const m = new Map();
+    for (const o of list) {
+      const x = m.get(o.e) ?? { o, roles: [], pct: null };
+      x.roles.push(ROLE[o.role]);
+      if (o.pct != null) x.pct = o.pct;
+      m.set(o.e, x);
+    }
+    return [...m.values()];
+  };
+  const via = merge(r.owners.filter((o) => o.via));
+  const direct = merge(r.owners.filter((o) => !o.via && o.e !== r.parent_e));
   const items = [];
-  if (r.parent_e && state.owners[r.parent_e]) {
-    items.push(`<li>${ownerLink(r.parent_e, state.owners[r.parent_e].name)}<span class="own-meta">Operator / parent${r.parent_e && state.owners[r.parent_e].sponsor ? ` · ${esc(sponsorText(state.owners[r.parent_e].sponsor))}` : ""}</span></li>`);
+  const parent = r.parent_e && state.owners[r.parent_e];
+  if (parent) {
+    const nested = via.length
+      ? `<ul class="via">${via.map(({ o, roles, pct }) => `<li><span class="via-label">Owned through</span> ${ownerLink(o.e, o.n)}<span class="own-meta">${esc(meta(roles, pct, o.since))}</span></li>`).join("")}</ul>` : "";
+    items.push(`<li>${ownerLink(r.parent_e, parent.name)}<span class="own-meta">Operator / parent${parent.sponsor ? ` · ${esc(sponsorText(parent.sponsor))}` : ""}</span>${nested}</li>`);
   }
-  const merged = new Map(); // one line per owner, with every role it holds
-  for (const o of r.owners) {
-    if (o.e === r.parent_e) continue;
-    const m = merged.get(o.e) ?? { o, roles: [], pct: null, since: o.since };
-    m.roles.push(ROLE[o.role]);
-    if (o.pct != null) m.pct = o.pct;
-    merged.set(o.e, m);
-  }
-  for (const { o, roles, pct, since } of merged.values()) {
-    const meta = [[...new Set(roles)].join(", "), pct != null ? `${pct}% owned` : null, since ? `since ${since}` : null].filter(Boolean).join(" · ");
-    items.push(`<li>${ownerLink(o.e, o.n)}<span class="own-meta">${esc(meta)}</span></li>`);
+  for (const { o, roles, pct } of direct) {
+    items.push(`<li>${ownerLink(o.e, o.n)}<span class="own-meta">${esc(meta(roles, pct, o.since))}</span></li>`);
   }
   return items.length ? `<h3>Owners and operators</h3><ul class="owners">${items.join("")}</ul>` : "";
 }
@@ -192,16 +206,22 @@ function openOwner(e) {
     .map((s) => `<div class="stat-row"><i class="dot" style="background:${STATUS_COLORS[s.id]}"></i>${esc(s.label)}<span class="count">${ent.statuses[s.id]}</span></div>`).join("");
   const fac = ent.ids.map((id) => state.byId.get(id)).filter(Boolean)
     .sort((a, b) => a.industry.localeCompare(b.industry) || a.name.localeCompare(b.name));
+  const children = (ent.children ?? []).map((c) => [c, state.owners[c]]).filter(([, v]) => v);
+  const kids = children.length
+    ? `<h3>Companies under ${esc(ent.name)}</h3><ul class="owners">${children.map(([c, v]) => `<li>${ownerLink(c, v.name)}</li>`).join("")}</ul>` : "";
+  const up = ent.parent && state.owners[ent.parent]
+    ? `<p class="note part-of">Part of ${ownerLink(ent.parent, state.owners[ent.parent].name)}</p>` : "";
   const nat = ent.national && ent.national > total ? `<p class="note">CMS lists ${ent.national} facilities in this chain nationwide; the counts here are Illinois only.</p>` : "";
   $("owner-body").innerHTML = `
     <h2>${esc(ent.name)}</h2>
     <div class="kind">${ent.kind === "owner" ? "Owner named in CMS ownership filings" : "Operator / chain"} · ${total} Illinois ${total === 1 ? "facility" : "facilities"}</div>
-    ${ent.sponsor ? `<p class="note">${esc(sponsorText(ent.sponsor))}</p>` : ""}${nat}
+    ${up}${ent.sponsor ? `<p class="note">${esc(sponsorText(ent.sponsor))}</p>` : ""}${nat}${kids}
     <h3>By industry</h3>
     ${inds.map(([i, n]) => `<div class="ind-row"><span>${esc(industryLabel(i))}</span><b>${n}</b><span class="track"><i style="width:${(n / total) * 100}%;background:${color(i)}"></i></span></div>`).join("")}
     <h3>By ownership status</h3>${stat}
     <h3>Facilities</h3>
-    <ul class="fac-list">${fac.map((f) => `<li><button type="button" data-id="${esc(f.id)}">${esc(f.name)}<span class="sub"> ${esc(industryLabel(f.industry))} · ${esc(f.city)}</span></button></li>`).join("")}</ul>`;
+    <ul class="fac-list">${fac.map((f) => `<li><button type="button" data-id="${esc(f.id)}"><i class="dot" style="background:${STATUS_COLORS[f.status]}"></i> ${esc(f.name)}<span class="sub"> ${esc(industryLabel(f.industry))} · ${esc(f.city)} · ${esc(statusLabel(f.status))}</span></button></li>`).join("")}</ul>`;
+  $("owner-body").querySelectorAll(".owner-link").forEach((b) => b.addEventListener("click", () => openOwner(b.dataset.e)));
   $("owner-body").querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openCard(state.byId.get(b.dataset.id), true)));
   $("owner").hidden = false;
   $("owner").scrollTop = 0;

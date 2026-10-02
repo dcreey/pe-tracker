@@ -142,16 +142,19 @@ def _kind_of(href: str, label: str, host: str, link_host: str) -> str | None:
     return None
 
 
-def scrape_site(site_id: str, website: str) -> dict:
+def scrape_site(site_id: str, website: str, renderer=None) -> dict:
+    """`renderer(url) -> (final_url, html) | None` swaps plain HTTP for a headless browser (JS sites)."""
     url = website if website.startswith("http") else f"https://{website}"
     out = {"v": 3, "id": site_id, "website": website, "status": "failed", "pages": [], "signals": [],
-           "link_domains": [], "coverage": dict.fromkeys(KINDS, False), "thin": False, "wayback": None}
+           "link_domains": [], "coverage": dict.fromkeys(KINDS, False), "thin": False, "wayback": None,
+           "rendered": renderer is not None}
     robots: dict = {}
     with httpx.Client(headers={"User-Agent": UA}, follow_redirects=True) as client:
         if not _allowed(client, url, robots):
             out["status"] = "robots_blocked"
             return out
-        home = _get(client, url)
+        get = renderer or (lambda u: _get(client, u))
+        home = get(url)
         via_archive = False
         if not home:
             # Dead or blocking site: use the Internet Archive's nearest snapshot instead.
@@ -163,7 +166,7 @@ def scrape_site(site_id: str, website: str) -> dict:
             if via_archive:
                 got = _get(client, WAYBACK.format(u), timeout=30)
                 return (u, got[1]) if got else None
-            return _get(client, u)
+            return get(u)
 
         final_url, html = home
         if via_archive:
@@ -234,12 +237,73 @@ def _cache(site_id: str):
     return paths.ensure(paths.RAW / "web") / f"{hashlib.sha1(site_id.encode()).hexdigest()[:16]}.json"
 
 
+class _Browser:
+    """One headless Chromium per worker thread (Playwright's sync API is not thread-safe)."""
+
+    def __init__(self):
+        from playwright.sync_api import sync_playwright
+
+        self._pw = sync_playwright().start()
+        self._browser = self._pw.chromium.launch()
+        self._page = self._browser.new_context(user_agent=UA).new_page()
+
+    def __call__(self, url: str):
+        try:
+            self._page.goto(url, wait_until="networkidle", timeout=25000)
+        except Exception:  # networkidle never settles on chatty sites: use whatever rendered
+            pass
+        try:
+            return self._page.url, self._page.content()
+        except Exception:
+            return None
+
+    def close(self):
+        self._browser.close()
+        self._pw.stop()
+
+
+def render_thin(workers: int = 4) -> int:
+    """Re-scrape JavaScript-rendered sites (thin homepage) with a headless browser."""
+    import threading
+
+    todo = []
+    for f in (paths.RAW / "web").glob("*.json"):
+        r = json.loads(f.read_text())
+        if r.get("v") == 3 and r.get("thin") and not r.get("rendered") and r["status"] in ("ok", "wayback"):
+            todo.append((r["id"], r["website"]))
+    print(f"  {len(todo)} JavaScript-rendered sites to re-scrape in a headless browser", flush=True)
+    local = threading.local()
+    browsers = []
+
+    def work(item):
+        if not hasattr(local, "b"):
+            local.b = _Browser()
+            browsers.append(local.b)
+        i, w = item
+        res = scrape_site(i, w, renderer=local.b)
+        old = json.loads(_cache(i).read_text())
+        # Keep the rendered result only if it found something the plain fetch did not.
+        better = sum(res["coverage"].values()) > sum(old["coverage"].values()) or len(res["pages"]) > len(old["pages"])
+        if better and res["status"] in ("ok", "wayback"):
+            _cache(i).write_text(json.dumps(res))
+            return 1
+        old["rendered"] = True
+        _cache(i).write_text(json.dumps(old))
+        return 0
+
+    with ThreadPoolExecutor(workers) as ex:
+        improved = sum(ex.map(work, todo))
+    for b in browsers:
+        b.close()
+    return improved
+
+
 def _fresh(site_id: str) -> bool:
     c = _cache(site_id)
     return c.exists() and json.loads(c.read_text()).get("v") == 3
 
 
-def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 8, industries=("dentist", "veterinarian")) -> None:
+def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 8, industries=("dentist", "veterinarian"), render: bool = False) -> None:
     df = pl.read_parquet(region.staged / "facilities.parquet")
     pool = df.filter(pl.col("industry").is_in(list(industries)) & (pl.col("website") != "")).sort("id")
     rows = pool.select("id", "website", "industry").rows()
@@ -261,14 +325,16 @@ def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 8, indus
     for s in sorted(set(statuses)):
         print(f"    {s}: {statuses.count(s)}")
 
+    if render:
+        print(f"  rendered pass improved {render_thin()} sites", flush=True)
     results = [json.loads(_cache(i).read_text()) for i, _, _ in sample if _fresh(i)]
     pl.DataFrame(
         [{"id": r["id"], "scrape_status": r["status"], "signals": r["signals"], "link_domains": r["link_domains"],
           "pages": len(r["pages"]), "has_privacy": r["coverage"]["privacy"], "has_terms": r["coverage"]["terms"],
-          "has_about": r["coverage"]["about"], "thin": r["thin"], "wayback": r["wayback"]} for r in results],
+          "has_about": r["coverage"]["about"], "thin": r["thin"], "wayback": r["wayback"], "rendered": r.get("rendered", False)} for r in results],
         schema={"id": pl.String, "scrape_status": pl.String, "signals": pl.List(pl.String), "link_domains": pl.List(pl.String),
                 "pages": pl.Int64, "has_privacy": pl.Boolean, "has_terms": pl.Boolean, "has_about": pl.Boolean,
-                "thin": pl.Boolean, "wayback": pl.String},
+                "thin": pl.Boolean, "wayback": pl.String, "rendered": pl.Boolean},
     ).write_parquet(region.staged / "web_signals.parquet")
     ok = [r for r in results if r["status"] in ("ok", "wayback")]
     if ok:
