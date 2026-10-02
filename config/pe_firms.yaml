@@ -32,6 +32,14 @@ firms:
   - {match: "sonrava", parent: Sonrava Health}
   - {match: "smile\\s*doctors", parent: Smile Doctors}
   - {match: "dental\\s*365", parent: Dental365}
+  # --- Added from research (sources are secondary reporting; verify before marking reviewed) ---
+  - {match: "great\\s*lakes\\s*dental\\s*partners|chicagoland\\s*smile", parent: Great Lakes Dental Partners, sponsor: Shore Capital Partners, reviewed: false, source: "https://www.beckersdental.com/dso-dpms/great-lakes-dental-partners-midwest-presence-grows-with-latest-affiliation/", note: "Chicagoland Smile Group; 35+ locations in IL and IN."}
+  - {match: "pro\\s*smile|destiny\\s*dental", parent: ProSmile, sponsor: TriSpan, reviewed: false, source: "https://beckersdental.com/dso-dpms/44411-prosmile-expands-into-midwest-with-latest-acquisition.html", note: "ProSmile acquired Destiny Dental (IL, IN, MI, WI)."}
+  - {match: "decision\\s*one\\s*dental|decisionone", parent: DecisionOne Dental Partners, suspected_pe: true, source: "https://pitchbook.com/profiles/company/222677-38", note: "Itasca, IL; described as private equity-backed; sponsor not recorded."}
+  - {match: "dental\\s*one\\s*partners|dentalone", parent: DentalOne Partners, note: "150+ practices incl. Chicago, HQ Cleveland OH (matches the Cleveland mailing-address cluster in the NPI registry). Ownership not yet researched. The registry also names 'Dental Professionals of Illinois, P.C.' as a parent; the link is unverified."}
+  - {match: "dental\\s*professionals\\s*of\\s*illinois", parent: Dental Professionals of Illinois, note: "Parent named in the NPI registry for ~66 Illinois dental registrations; relationship to DentalOne Partners unverified."}
+  - {match: "smalltown\\s*dental", parent: Smalltown Dental Management, note: "Named as a parent in the NPI registry (~16 Illinois registrations); ownership not researched."}
+  - {match: "united\\s*dental\\s*partners|udpdso", parent: United Dental Partners, note: "Operates sites under udpdso.com (named in practice terms pages); ownership not researched."}
   # --- Veterinary chains ---
   - {match: "\\bvetcor\\b", parent: VetCor, suspected_pe: true, note: "Flagged by the project owner as likely PE-backed; sponsor not yet researched."}
   - {match: "rarebreed", parent: Rarebreed Veterinary Partners}
@@ -41,9 +49,9 @@ firms:
   - {match: "blue\\s*pearl", parent: BluePearl (Mars)}
   - {match: "national\\s*veterinary\\s*associates|\\bnva\\b", parent: National Veterinary Associates, sponsor: JAB Holding, reviewed: false, note: "Seed; JAB is an investment holding company; verify."}
   - {match: "petvet\\s*care", parent: PetVet Care Centers, sponsor: KKR, reviewed: false, note: "Seed; verify."}
-  - {match: "thrive\\s*pet", parent: Thrive Pet Healthcare}
+  - {match: "thrive\\s*pet", parent: Thrive Pet Healthcare, sponsor: Morgan Stanley Capital Partners, reviewed: false, source: "https://www.privateequitywire.co.uk/morgan-stanley-global-private-equity-completes-pathway-investment/", note: "Thrive was formerly Pathway Vet Alliance; Morgan Stanley private equity funds invested in Pathway. Verify current ownership."}
   - {match: "mission\\s*veterinary", parent: Mission Veterinary Partners}
-  - {match: "pathway\\s*vet", parent: Pathway Vet Alliance}
+  - {match: "pathway\\s*vet", parent: Thrive Pet Healthcare, sponsor: Morgan Stanley Capital Partners, reviewed: false, source: "https://www.privateequitywire.co.uk/morgan-stanley-global-private-equity-completes-pathway-investment/", note: "Pathway Vet Alliance is now Thrive Pet Healthcare."}
   - {match: "southern\\s*veterinary\\s*partners|\\bSVP\\s+(?:California|Texas|Florida|[A-Z][a-z]+,?\\s+P\\.?C\\b)|svp\\.vet", parent: Southern Veterinary Partners, suspected_pe: true, note: "Flagged by the project owner as private equity-backed (SVP California, P.C.); sponsor not yet recorded."}
   - {match: "ameri\\s*vet\\b", parent: AmeriVet Partners}
   - {match: "heartland\\s*veterinary", parent: Heartland Veterinary Partners}
