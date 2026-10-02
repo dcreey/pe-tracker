@@ -24,7 +24,7 @@ LABELS = {
 }
 COLUMNS = ["id", "industry", "name", "address", "city", "zip", "phone", "lat", "lon", "geo_precision", "status",
            "parent", "pe_sponsor", "evidence", "profit_status", "size", "size_unit", "rating", "chain",
-           "chain_size", "owners", "website", "confidence", "place_confidence", "change_note", "review_lead"]
+           "chain_size", "owners", "website", "confidence", "place_confidence", "change_note", "review_lead", "website_source"]
 # Words that describe what a company does, not who it is. The brand is what comes before them:
 # "Aliya Healthcare" -> "aliya", so "Aliya Ec Holdings LLC" is clearly part of the same family.
 GENERIC = set("""healthcare health care senior living group management mgmt operations operating operator services service

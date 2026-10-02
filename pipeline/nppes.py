@@ -23,12 +23,23 @@ DENTAL_TAXONOMY = r"^(122|261QD)"  # dentists and specialists (122...), dental c
 
 
 def build_il(region: Region, force: bool = False):
-    out = paths.ensure(paths.SHARED) / f"nppes_{region.id}_dental.parquet"
+    """Filter the archive to dental NPIs that practice in `region`: primary location there, or a secondary
+    location there (a group's out-of-state head office with Illinois branches is exactly what we want).
+    Writes the NPI table plus locations, DBA names and endpoints for those NPIs."""
+    shared = paths.ensure(paths.SHARED)
+    out = shared / f"nppes_{region.id}_dental.parquet"
     if out.exists() and not force:
         return pl.read_parquet(out)
-    src = paths.RAW / "nppes" / CSV
+    d = paths.RAW / "nppes"
+    stamp = "20050523-20260913"
     con = duckdb.connect()
     tax = " or ".join(f'regexp_matches("Healthcare Provider Taxonomy Code_{i}", \'{DENTAL_TAXONOMY}\')' for i in range(1, 16))
+    con.execute(f"""create temp table sec as select "NPI" as npi, "Provider Secondary Practice Location Address- Address Line 1" as address,
+        "Provider Secondary Practice Location Address - City Name" as city, "Provider Secondary Practice Location Address - State Name" as state,
+        left("Provider Secondary Practice Location Address - Postal Code", 5) as zip,
+        "Provider Secondary Practice Location Address - Telephone Number" as phone
+        from read_csv('{d / f"pl_pfile_{stamp}.csv"}', header=true, all_varchar=true, ignore_errors=true)
+        where "Provider Secondary Practice Location Address - State Name" = '{region.state}'""")
     con.execute(f"""
         copy (
           select "NPI" as npi, "Entity Type Code" as entity,
@@ -48,12 +59,29 @@ def build_il(region: Region, force: bool = False):
                  "Authorized Official Title or Position" as ao_title, "Authorized Official Telephone Number" as ao_phone,
                  "Is Organization Subpart" as subpart, "Parent Organization LBN" as parent_lbn,
                  "Parent Organization TIN" as parent_tin, "Healthcare Provider Taxonomy Code_1" as taxonomy
-          from read_csv('{src}', header=true, all_varchar=true, ignore_errors=true)
-          where "Provider Business Practice Location Address State Name" = '{region.state}'
-            and ("NPI Deactivation Date" is null or "NPI Deactivation Date" = '')
+          from read_csv('{d / f"npidata_pfile_{stamp}.csv"}', header=true, all_varchar=true, ignore_errors=true)
+          where ("NPI Deactivation Date" is null or "NPI Deactivation Date" = '')
             and ({tax})
+            and ("Provider Business Practice Location Address State Name" = '{region.state}' or "NPI" in (select npi from sec))
         ) to '{out}' (format parquet, compression zstd)
     """)
+    con.execute(f"create temp table main as select * from read_parquet('{out}')")
+    # every Illinois location of those NPIs: the primary one plus secondary ones
+    con.execute(f"""copy (
+        select npi, address, city, state, zip, phone, 'primary' as kind from main where state = '{region.state}'
+        union all select npi, address, city, state, zip, phone, 'secondary' from sec where npi in (select npi from main)
+      ) to '{shared / f"nppes_{region.id}_locations.parquet"}' (format parquet)""")
+    con.execute(f"""copy (
+        select "NPI" as npi, "Provider Other Organization Name" as name, "Provider Other Organization Name Type Code" as type_code
+        from read_csv('{d / f"othername_pfile_{stamp}.csv"}', header=true, all_varchar=true, ignore_errors=true)
+        where "NPI" in (select npi from main)
+      ) to '{shared / f"nppes_{region.id}_othernames.parquet"}' (format parquet)""")
+    con.execute(f"""copy (
+        select "NPI" as npi, "Endpoint Type" as type, "Endpoint" as endpoint, "Affiliation" as affiliated,
+               "Affiliation Legal Business Name" as affiliation_lbn, "Affiliation Address State" as affiliation_state
+        from read_csv('{d / f"endpoint_pfile_{stamp}.csv"}', header=true, all_varchar=true, ignore_errors=true)
+        where "NPI" in (select npi from main)
+      ) to '{shared / f"nppes_{region.id}_endpoints.parquet"}' (format parquet)""")
     return pl.read_parquet(out)
 
 
@@ -81,45 +109,83 @@ def _toks(s: str | None) -> set[str]:
     return {t for t in re.findall(r"[a-z0-9]+", (s or "").lower()) if t not in GENERIC and len(t) > 2}
 
 
-def match_places(places: pl.DataFrame, n: pl.DataFrame) -> dict[str, dict]:
-    """place id -> registry facts. Organizations match by phone or street address (the best name
-    overlap wins); a place with no organization record can still match a solo practitioner."""
-    rows = n.to_dicts()
-    by_phone, by_addr = {}, {}
-    for r in rows:
-        if digits(r["phone"]):
-            by_phone.setdefault(digits(r["phone"]), []).append(r)
-        by_addr.setdefault(street_key(r["address"] or "", r["zip"] or ""), []).append(r)
-    orgs = [r for r in rows if r["entity"] == "2"]
+def match_places(places: pl.DataFrame, n: pl.DataFrame, region_id: str = "il") -> dict[str, dict]:
+    """place id -> registry facts. Organizations match by phone or street address across ALL their Illinois
+    locations (primary and secondary), and by legal name, DBA and other names; the best name overlap wins.
+    A place with no organization record can still match a solo practitioner."""
+    shared = paths.SHARED
+    loc = pl.read_parquet(shared / f"nppes_{region_id}_locations.parquet") if (shared / f"nppes_{region_id}_locations.parquet").exists() else None
+    other = pl.read_parquet(shared / f"nppes_{region_id}_othernames.parquet") if (shared / f"nppes_{region_id}_othernames.parquet").exists() else None
+    ends = pl.read_parquet(shared / f"nppes_{region_id}_endpoints.parquet") if (shared / f"nppes_{region_id}_endpoints.parquet").exists() else None
+
+    rows = {r["npi"]: r for r in n.to_dicts()}
+    aliases: dict[str, set[str]] = {}
+    for npi, name, _ in (other.iter_rows() if other is not None else []):
+        aliases.setdefault(npi, set()).update(_toks(name))
+    by_phone, by_addr, il_locs = {}, {}, {}
+    for npi, address, city, state, zip_, phone, kind in (loc.iter_rows() if loc is not None else []):
+        r = rows.get(npi)
+        if not r:
+            continue
+        il_locs.setdefault(npi, set()).add(street_key(address or "", zip_ or ""))
+        if digits(phone):
+            by_phone.setdefault(digits(phone), {})[npi] = r
+        by_addr.setdefault(street_key(address or "", zip_ or ""), {})[npi] = r
+    if loc is None:  # older runs: primary location only
+        for r in rows.values():
+            if digits(r["phone"]):
+                by_phone.setdefault(digits(r["phone"]), {})[r["npi"]] = r
+            by_addr.setdefault(street_key(r["address"] or "", r["zip"] or ""), {})[r["npi"]] = r
+
+    # Messaging (endpoint) domains and affiliations. A domain shared by 25+ NPIs is an EHR / messaging vendor.
+    dom_npis: dict[str, set[str]] = {}
+    affil: dict[str, str] = {}
+    for npi, typ, endpoint, affiliated, lbn, _ in (ends.iter_rows() if ends is not None else []):
+        m = re.search(r"@([\w.-]+)$", endpoint or "") or re.search(r"https?://(?:www\.)?([\w.-]+)", endpoint or "")
+        if m:
+            dom_npis.setdefault(".".join(m.group(1).lower().split(".")[-2:]), set()).add(npi)
+        if affiliated == "Y" and lbn:
+            affil[npi] = lbn
+    orgs = [r for r in rows.values() if r["entity"] == "2"]
     ao_n, parent_n, mail_n = {}, {}, {}
     for r in orgs:
         if r["ao_last"]:
-            ao_n[(r["ao_last"].upper(), (r["ao_first"] or "").upper())] = ao_n.get((r["ao_last"].upper(), (r["ao_first"] or "").upper()), 0) + 1
+            k = (r["ao_last"].upper(), (r["ao_first"] or "").upper())
+            ao_n[k] = ao_n.get(k, 0) + 1
         if r["parent_lbn"]:
             parent_n[r["parent_lbn"].upper()] = parent_n.get(r["parent_lbn"].upper(), 0) + 1
         mk = (street_key(r["mail_address"] or "", ""), r["mail_state"])
         mail_n[mk] = mail_n.get(mk, 0) + 1
 
+    def names_of(r):
+        return _toks(r["org_name"]) | _toks(r["dba"]) | aliases.get(r["npi"], set())
+
     out = {}
     for p in places.iter_rows(named=True):
-        cands = {id(r): r for r in by_phone.get(digits(p["phone"]), [])} if p["phone"] else {}
-        cands.update({id(r): r for r in by_addr.get(street_key(p["address"], p["zip"]), [])})
+        cands = {}
+        if p["phone"]:
+            cands.update(by_phone.get(digits(p["phone"]), {}))
+        cands.update(by_addr.get(street_key(p["address"], p["zip"]), {}))
         cands = list(cands.values())
         pt = _toks(p["name"])
-        org = sorted((c for c in cands if c["entity"] == "2"), key=lambda c: -len(pt & (_toks(c["org_name"]) | _toks(c["dba"]))))
-        org = [c for c in org if (pt & (_toks(c["org_name"]) | _toks(c["dba"]))) or len(org) == 1]
+        org = sorted((c for c in cands if c["entity"] == "2"), key=lambda c: -len(pt & names_of(c)))
+        org = [c for c in org if (pt & names_of(c)) or len(org) == 1]
         if org:
             r = org[0]
             ao = ((r["ao_last"] or "").upper(), (r["ao_first"] or "").upper())
+            doms = [d for d, s_ in dom_npis.items() if r["npi"] in s_ and 3 <= len(s_) < 25]
             out[p["id"]] = {
                 "kind": "org", "npi": r["npi"], "org_name": r["org_name"], "ao_title": r["ao_title"], "ao_n": ao_n.get(ao, 1) if r["ao_last"] else 1,
                 "parent": r["parent_lbn"], "parent_n": parent_n.get((r["parent_lbn"] or "").upper(), 0),
                 "mail_state": r["mail_state"], "mail_city": r["mail_city"],
                 "mail_n": mail_n.get((street_key(r["mail_address"] or "", ""), r["mail_state"]), 1),
+                "il_n": len(il_locs.get(r["npi"], ())), "primary_state": r["state"], "affiliation": affil.get(r["npi"]),
+                "ep_domain": doms[0] if doms else None, "ep_n": len(dom_npis[doms[0]]) if doms else 0,
             }
             continue
         solo = [c for c in cands if c["entity"] == "1" and c["last_name"] and c["last_name"].lower() in (p["name"] or "").lower()]
         if solo:
             out[p["id"]] = {"kind": "solo", "npi": solo[0]["npi"], "org_name": None, "ao_title": None, "ao_n": 1, "parent": None,
-                            "parent_n": 0, "mail_state": solo[0]["mail_state"], "mail_city": solo[0]["mail_city"], "mail_n": 1}
+                            "parent_n": 0, "mail_state": solo[0]["mail_state"], "mail_city": solo[0]["mail_city"], "mail_n": 1,
+                            "il_n": 1, "primary_state": solo[0]["state"], "affiliation": None, "ep_domain": None, "ep_n": 0}
     return out

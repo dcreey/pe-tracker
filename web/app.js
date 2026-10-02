@@ -157,7 +157,7 @@ function websiteRow(r) {
   const url = /^https?:\/\//i.test(r.website) ? r.website : `https://${r.website}`;
   let host;
   try { host = new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; }
-  return `<dt>Website</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(host)}</a></dd>`;
+  return `<dt>Website</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(host)}</a>${r.website_source ? ` <span class="own-meta">(inferred from ${esc(r.website_source)})</span>` : ""}</dd>`;
 }
 
 const ROLE = { owner: "Owner", manager: "Managing", affiliate: "Affiliated party", other: "Other role" };

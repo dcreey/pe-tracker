@@ -144,11 +144,20 @@ def _registry(reg: dict) -> dict | None:
     if reg["parent"] and reg["parent_n"] >= 2:
         return {"status": "possible_parent", "parent": reg["parent"].title(), "pe_sponsor": None, "confidence": "medium",
                 "evidence": f"Registry (NPI {npi}) lists this practice as part of “{reg['parent']}”, which has {reg['parent_n']} Illinois dental registrations; unreviewed"}
+    if reg.get("affiliation"):
+        return {"status": "possible_parent", "parent": reg["affiliation"].title(), "pe_sponsor": None, "confidence": "medium",
+                "evidence": f"Registry (NPI {npi}) lists an affiliation with “{reg['affiliation']}”; unreviewed"}
+    if reg.get("primary_state") and reg["primary_state"] != "IL" and reg.get("il_n", 0) >= 2:
+        return {"status": "possible_parent", "parent": f"Out-of-state registrant ({reg['primary_state']})", "pe_sponsor": None, "confidence": "medium",
+                "evidence": f"Registry (NPI {npi}): the registrant is based in {reg['primary_state']} and lists {reg['il_n']} Illinois practice locations (a multi-state group); unreviewed"}
     if reg["mail_state"] and reg["mail_state"] != "IL":
         return {"status": "possible_parent", "parent": f"Out-of-state mailing address ({reg['mail_city'].title()}, {reg['mail_state']})", "pe_sponsor": None,
                 "confidence": "low" if reg["mail_n"] < 3 else "medium",
                 "evidence": f"Registry (NPI {npi}) gives a mailing address in {reg['mail_city'].title()}, {reg['mail_state']}"
                             + (f", shared by {reg['mail_n']} Illinois practices" if reg["mail_n"] >= 2 else "") + ": a possible corporate office; unreviewed"}
+    if reg.get("ep_domain"):
+        return {"status": "possible_parent", "parent": f"Shared registry messaging domain ({reg['ep_domain']})", "pe_sponsor": None, "confidence": "low",
+                "evidence": f"Registry (NPI {npi}): its secure-messaging address is on {reg['ep_domain']}, shared by {reg['ep_n']} dental registrations (a group, or a shared software vendor); unreviewed"}
     owner_like = re.search(r"owner|dentist|dds|dmd|president|ceo|partner|member|principal|doctor|\bmd\b|secretary|treasurer", reg["ao_title"] or "", re.I)
     # An owner running 3-9 offices signs for all of them: that's a local group. Staff signing for
     # many practices (manager, coordinator) or any group of 10+ points to a management company.
@@ -189,6 +198,40 @@ def domain_groups(df, web: dict) -> dict[str, tuple[str, int]]:
         if best and best[1] >= minloc[industry_of[i]]:
             out[i] = best
     return out
+
+
+def inherit_from_neighbors(df, res: list[dict]) -> int:
+    """An 'unknown' place at the same phone or street address as a flagged place (chain, PE, possible
+    parent) is very likely the same organization (a second listing, a sister office). It picks up the
+    neighbor's lead, marked as inherited."""
+    flagged = {"pe", "possible_pe", "possible_parent", "corporate"}
+    rows = df.select("id", "name", "phone", "address", "zip", "industry").to_dicts()
+
+    def keys(r):
+        k = [f"a:{re.sub(r'\W+', '', (r['address'] + r['zip']).lower())}"]
+        ph = re.sub(r"\D", "", r["phone"] or "")[-10:]
+        return k + ([f"p:{ph}"] if len(ph) == 10 else [])
+
+    index: dict[str, list[int]] = {}
+    for i, r in enumerate(rows):
+        if r["industry"] in SCRAPED:
+            for k in keys(r):
+                index.setdefault(k, []).append(i)
+    n = 0
+    for i, r in enumerate(rows):
+        if res[i]["status"] != "unknown" or r["industry"] not in SCRAPED:
+            continue
+        for k in keys(r):
+            nb = next((j for j in index.get(k, []) if j != i and res[j]["status"] in flagged), None)
+            if nb is not None:
+                what = "phone number" if k.startswith("p:") else "street address"
+                res[i] = {"status": "possible_parent", "parent": res[nb]["parent"], "pe_sponsor": None, "confidence": "low",
+                          "evidence": f"Same {what} as “{rows[nb]['name']}”, which is flagged ({res[nb]['status'].replace('_', ' ')}: {res[nb]['evidence'][:140]}); inherited, unreviewed",
+                          "review_lead": ""}
+                n += 1
+                break
+    print(f"  inherited a lead from a neighbor: {n} places")
+    return n
 
 
 def find_candidates(df, texts: dict, firms, region: Region) -> dict[str, list[dict]]:
@@ -232,12 +275,13 @@ def run(region: Region) -> None:
     texts = dict(pl.read_parquet(tx_path).iter_rows()) if tx_path.exists() else {}
     regs = {}
     if (paths.SHARED / f"nppes_{region.id}_dental.parquet").exists():
-        regs = nppes.match_places(df.filter(pl.col("industry") == "dentist"), pl.read_parquet(paths.SHARED / f"nppes_{region.id}_dental.parquet"))
+        regs = nppes.match_places(df.filter(pl.col("industry") == "dentist"), pl.read_parquet(paths.SHARED / f"nppes_{region.id}_dental.parquet"), region.id)
         print(f"  NPI registry matches: {len(regs)} dentist places")
     cands = find_candidates(df, texts, firms, region)
     shared = domain_groups(df, web)
     print(f"  shared-domain practices: {len(shared)}")
     res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national, texts.get(r["id"], ""), cands.get(r["id"]), shared.get(r["id"]), regs.get(r["id"])) for r in df.iter_rows(named=True)]
+    inherit_from_neighbors(df, res)
     new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead"]
     df = df.select([c for c in df.columns if c not in new]).hstack(pl.DataFrame(res, schema={c: pl.String for c in new}))
     df.write_parquet(path)

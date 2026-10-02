@@ -56,7 +56,8 @@ def fetch(region: Region, force: bool = False) -> pl.DataFrame:
         select id, names['primary'] as name, taxonomy['primary'] as category, websites[1] as website,
                phones[1] as phone, addresses[1]['freeform'] as address, addresses[1]['locality'] as city,
                addresses[1]['postcode'] as zip, ST_Y(geometry) as lat, ST_X(geometry) as lon, confidence,
-               brand['names']['primary'] as brand, operating_status
+               brand['names']['primary'] as brand, operating_status,
+               emails[1] as email, phones as phones
         from {src}
         where bbox['xmin'] between {xmin} and {xmax} and bbox['ymin'] between {ymin} and {ymax}
           and addresses[1]['region'] = '{region.state}'
@@ -69,9 +70,53 @@ def fetch(region: Region, force: bool = False) -> pl.DataFrame:
     return df
 
 
+FREE_MAIL = {"gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "aol.com", "icloud.com", "comcast.net", "msn.com", "live.com",
+             "me.com", "sbcglobal.net", "att.net", "ymail.com", "prodigy.net", "bellsouth.net", "mac.com", "protonmail.com", "verizon.net"}
+
+
+def _digits(s) -> str:
+    return re.sub(r"\D", "", s or "")[-10:]
+
+
+def _tokens(s: str) -> set[str]:
+    return {t for t in re.findall(r"[a-z0-9]+", (s or "").lower()) if len(t) > 2 and t not in {"dental", "dentistry", "animal", "hospital", "veterinary", "clinic", "the", "and", "care", "pet", "vet", "family", "center"}}
+
+
+def fill_websites(rows: list[dict], raw: dict[str, dict]) -> int:
+    """Recover missing websites from (a) the business's own email domain and (b) another listing of the same
+    business (same phone or street address, overlapping name) that has one. Marked in `website_source`."""
+    by_key: dict[str, list[dict]] = {}
+    for r in rows:
+        phones = {_digits(r["phone"])} | {_digits(x) for x in ((raw.get(r["source_id"]) or {}).get("phones") or [])}
+        for k in phones - {""}:
+            by_key.setdefault("p" + k, []).append(r)
+        by_key.setdefault("a" + re.sub(r"\W+", "", f"{r['address']}{r['zip']}".lower()), []).append(r)
+    filled = 0
+    for r in rows:
+        if r["website"]:
+            continue
+        email = (raw.get(r["source_id"]) or {}).get("email") or ""
+        dom = email.split("@")[-1].lower() if "@" in email else ""
+        if dom and dom not in FREE_MAIL and "." in dom:
+            r["website"], r["website_source"] = f"https://{dom}", "email domain"
+            filled += 1
+            continue
+        phones = {_digits(r["phone"])} | {_digits(x) for x in ((raw.get(r["source_id"]) or {}).get("phones") or [])}
+        keys = ["a" + re.sub(r"\W+", "", f"{r['address']}{r['zip']}".lower())] + ["p" + k for k in phones - {""}]
+        for k in keys:
+            sib = [x for x in by_key.get(k, []) if x is not r and x["website"] and (_tokens(x["name"]) & _tokens(r["name"]))]
+            if sib:
+                r["website"], r["website_source"] = sib[0]["website"], "another listing at the same phone/address"
+                filled += 1
+                break
+    return filled
+
+
 def rows(region: Region, force: bool = False) -> list[dict]:
     out = []
-    for r in fetch(region, force).iter_rows(named=True):
+    df = fetch(region, force)
+    raw = {r["id"]: r for r in df.iter_rows(named=True)}
+    for r in df.iter_rows(named=True):
         industry = INDUSTRY.get(r["category"]) or ("veterinarian" if re.search(VET_NAME, r["name"] or "", re.I) else "dentist")
         out.append({
             "id": f"{industry}:{r['id']}", "industry": industry, "name": _clean(r["name"]),
@@ -79,6 +124,7 @@ def rows(region: Region, force: bool = False) -> list[dict]:
             "zip": _clean(r["zip"])[:5], "phone": _clean(r["phone"]), "profit_status": "unknown",
             "size": None, "size_unit": None, "rating": None, "chain": _clean(r["brand"]), "chain_size": None,
             "owners": [], "source": "Overture Maps Places", "source_id": r["id"],
-            "website": _clean(r["website"]), "lat": r["lat"], "lon": r["lon"], "place_confidence": r["confidence"], "ownership_known": False, "change_note": "",
+            "website": _clean(r["website"]), "website_source": "", "lat": r["lat"], "lon": r["lon"], "place_confidence": r["confidence"], "ownership_known": False, "change_note": "",
         })
+    print(f"  recovered {fill_websites(out, raw)} missing websites from email domains / sibling listings", flush=True)
     return out
