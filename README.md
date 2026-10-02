@@ -14,9 +14,9 @@ mise exec -- uv run pipeline pull     # fresh machine: restore staged data from 
 | --- | --- | --- |
 | `fetch` | Facility lists into one schema: CMS Provider Data (nursing homes + ownership disclosures, dialysis, hospice, home health) and Overture Maps Places for dentists and vets (one S3 scan, ~4 min, cached) | `data/staged/il/facilities.parquet` |
 | `geocode` | Census batch geocoder (street level), ZIP centroid fallback; cached across runs | adds `lat`, `lon`, `geo_precision` |
-| `scrape` | Pilot: fetches a sample (`--limit`, default 100, split dentists/vets, robots.txt honored, cached in `data/raw/web/`) of practice websites and extracts ownership signals (copyright holders, "part of / managed by" sentences, outbound link domains). No paid API or LLM | `data/staged/il/web_signals.parquet` |
+| `scrape` | Fetches practice websites (`--limit`, default 100; `--limit 0` = all): homepage, then privacy, terms and about pages (found via links, off-host legal links included, then standard paths like `/privacy-policy`); falls back to the Internet Archive when a site is down. robots.txt honored, cached in `data/raw/web/`. Extracts ownership signals (copyright holders, "part of / managed by" sentences, outbound link domains) and records per-site page coverage. No paid API or LLM | `data/staged/il/web_signals.parquet` |
 | `classify` | Assigns `pe` / `possible_pe` / `corporate` / `independent` / `nonprofit` / `unknown` with a plain-language `evidence` string | adds `status`, `parent`, `pe_sponsor`, `evidence`, `confidence` |
-| `build` | Writes the static site data | `data/out/data/facilities.json`, `meta.json` |
+| `build` | Writes the static site data | `data/out/data/facilities.json`, `owners.json` (one entry per owner/operator with counts by industry and status), `meta.json` |
 
 Config:
 - `config/regions/*.yaml`: a region (state + initial map view). Add one and pass `--region`.
@@ -27,4 +27,6 @@ Adding an industry = a loader in `pipeline/cms.py` (or a new source module) that
 
 Cloud resources (GCS buckets, Cloud Run, service accounts) are Terraform in `infra/terraform`; see [docs/infrastructure.md](docs/infrastructure.md).
 
-Scrape pilot findings (100 IL sites): 75 fetched, 20 failed, 5 blocked by robots.txt. Name matching alone catches branded chains (Aspen, Banfield, VCA); the scrape's added value is practices that keep their own name but say "owned by Heartland Dental" on their site (2 found). Known weak spot: copyright lines often name the website vendor, not the owner.
+Full IL scrape: 3,738 sites; 2,973 loaded live, 58 via the Internet Archive, 545 failed (mostly dead domains) and 162 blocked by robots.txt (not fetched). Of the 3,031 loaded: privacy page found on 58%, terms on 36%, about on 82%. Most misses are sites with no such link at all; 337 look JavaScript-rendered and would need a headless browser. Copyright lines often name the website vendor, not the owner.
+
+Nursing-home owners come from CMS with role, ownership % (when CMS gives one) and start date; only organizations are kept, not individuals.

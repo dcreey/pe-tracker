@@ -47,8 +47,8 @@ def _firm_result(hit: str, f: dict, confidence: str, via: str) -> dict:
 
 
 def classify_row(r: dict, web: dict | None, firms, weak, skip) -> dict:
-    names = [("CMS/source name", n) for n in [r["name"], r["chain"], *r["owners"]] if n]
-    if web and web["scrape_status"] == "ok":
+    names = [("CMS/source name", n) for n in [r["name"], r["chain"], *(o["name"] for o in r["owners"])] if n]
+    if web and web["scrape_status"] in ("ok", "wayback"):
         names += [("Website text", n) for n in web["signals"]] + [("Website link", n) for n in web["link_domains"]]
     conf = "high" if r["industry"] in CMS_ENRICHED else "medium"
     for rx, f in firms:
@@ -63,7 +63,7 @@ def classify_row(r: dict, web: dict | None, firms, weak, skip) -> dict:
             return {"status": "possible_pe", "parent": r["chain"] or n, "pe_sponsor": None, "confidence": "low",
                     "evidence": f"Owner “{n}” looks like an investment vehicle; not confirmed"}
     if r["industry"] in SCRAPED:
-        if web and web["scrape_status"] == "ok":
+        if web and web["scrape_status"] in ("ok", "wayback"):
             return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "low",
                     "evidence": f"Checked {web['pages']} website page(s): no known chain or owner named. Not proof of independence."}
         why = {"robots_blocked": "website disallows automated access", "failed": "website could not be fetched"}.get(web["scrape_status"] if web else "", "website not checked yet" if r["website"] else "no website listed")

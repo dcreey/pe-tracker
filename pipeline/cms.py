@@ -11,6 +11,7 @@ organization owners (nursing homes only, from the federal ownership disclosure).
 """
 
 import json
+import re
 
 import httpx
 import polars as pl
@@ -29,11 +30,16 @@ DATASETS = {
     "home_health": "6jpm-sxkc",
 }
 
+# One organization named in a facility's ownership disclosure. `role` is CMS's wording
+# simplified to owner / manager / affiliate / other; `pct` is None when CMS gives no number.
+OWNER = pl.Struct({"name": pl.String, "role": pl.String, "pct": pl.Float64, "since": pl.String})
+
 SCHEMA = {
     "id": pl.String, "industry": pl.String, "name": pl.String, "address": pl.String,
     "city": pl.String, "state": pl.String, "zip": pl.String, "phone": pl.String,
     "profit_status": pl.String, "size": pl.Int64, "size_unit": pl.String, "rating": pl.Float64,
-    "chain": pl.String, "owners": pl.List(pl.String), "source": pl.String, "source_id": pl.String,
+    "chain": pl.String, "chain_size": pl.Int64,
+    "owners": pl.List(OWNER), "source": pl.String, "source_id": pl.String,
     "website": pl.String, "lat": pl.Float64, "lon": pl.Float64,
 }
 
@@ -90,18 +96,38 @@ def _row(industry: str, source_id: str, name, address, city, state, zip_, phone,
         "address": _clean(address).title(), "city": _clean(city).title(), "state": state,
         "zip": _clean(zip_)[:5], "phone": _clean(phone), "profit_status": _profit(profit),
         "size": kw.get("size"), "size_unit": kw.get("size_unit"), "rating": kw.get("rating"),
-        "chain": _clean(kw.get("chain")), "owners": kw.get("owners") or [],
+        "chain": _clean(kw.get("chain")), "chain_size": kw.get("chain_size"), "owners": kw.get("owners") or [],
         "source": kw["source"], "source_id": source_id,
         "website": "", "lat": None, "lon": None,
     }
 
 
+def _role(raw: str) -> str:
+    r = raw.upper()
+    if "OWNERSHIP INTEREST" in r:
+        return "owner"
+    if "MANAGERIAL" in r or "MANAGING" in r:
+        return "manager"
+    if "ADP OF THE SNF" in r:
+        return "affiliate"
+    return "other"
+
+
+def _pct(raw: str) -> float | None:
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*%\s*", raw or "")
+    return float(m.group(1)) if m else None
+
+
 def nursing_homes(region: Region, force: bool) -> list[dict]:
     info = fetch(DATASETS["nursing_home"], region.state, force)
-    owners: dict[str, set[str]] = {}
+    owners: dict[str, dict[tuple, dict]] = {}
     for o in fetch(DATASETS["nursing_home_owners"], region.state, force):
-        if o["owner_type"] == "Organization":
-            owners.setdefault(o["cms_certification_number_ccn"], set()).add(o["owner_name"])
+        if o["owner_type"] != "Organization":  # individuals are left out: noise, and personal data
+            continue
+        since = re.sub(r"^since\s+", "", o.get("association_date") or "")
+        role = _role(o["role_played_by_owner_or_manager_in_facility"])
+        entry = {"name": o["owner_name"].strip(), "role": role, "pct": _pct(o["ownership_percentage"]), "since": since}
+        owners.setdefault(o["cms_certification_number_ccn"], {})[(entry["name"], role)] = entry
     out = []
     for r in info:
         ccn = r["cms_certification_number_ccn"]
@@ -109,8 +135,9 @@ def nursing_homes(region: Region, force: bool) -> list[dict]:
             "nursing_home", ccn, r["provider_name"], r["provider_address"], r["citytown"], r["state"],
             r["zip_code"], r["telephone_number"], r["ownership_type"],
             size=_num(r["number_of_certified_beds"], int), size_unit="beds",
-            rating=_num(r.get("overall_rating")), chain=r["chain_name"],
-            owners=sorted(owners.get(ccn, ())), source="CMS Nursing Home Provider Information + Ownership",
+            rating=_num(r.get("overall_rating")), chain=r["chain_name"], chain_size=_num(r.get("number_of_facilities_in_chain"), int),
+            owners=sorted(owners.get(ccn, {}).values(), key=lambda e: (e["role"] != "owner", -(e["pct"] or 0), e["name"])),
+            source="CMS Nursing Home Provider Information + Ownership",
         ))
     return out
 

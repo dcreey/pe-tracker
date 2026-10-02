@@ -71,3 +71,30 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
   .panel { border-right: 0; }
   .tagline { display: none; }
 }
+
+.owner-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(360px, 100%); overflow-y: auto; padding: 18px 16px; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -4px 0 14px rgba(0,0,0,.15); z-index: 5; }
+.owner-panel[hidden] { display: none; }
+.owner-panel .close { position: absolute; top: 6px; right: 10px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; }
+.owner-panel h2 { font-size: 19px; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 26px 2px 0; }
+.owner-panel h3 { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.owner-panel .kind { color: var(--muted); font-size: 13px; }
+.note { font-size: 13px; background: var(--bg); border-left: 3px solid var(--possible_pe); padding: 7px 10px; border-radius: 4px; margin: 10px 0; }
+.ind-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 14px; margin-bottom: 8px; }
+.ind-row .track { grid-column: 1 / -1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.ind-row .track i { display: block; height: 100%; }
+.stat-row { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 2px 0; }
+.stat-row .count { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+.fac-list { list-style: none; margin: 0; padding: 0; }
+.fac-list li { border-top: 1px solid var(--line); }
+.fac-list button { all: unset; display: block; width: 100%; padding: 7px 2px; cursor: pointer; font-size: 14px; box-sizing: border-box; }
+.fac-list button:hover, .fac-list button:focus-visible { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.fac-list .sub { color: var(--muted); font-size: 12px; }
+
+.owners { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.owners li { font-size: 14px; }
+.owner-link { all: unset; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.owner-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ind-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 12px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+.own-meta { display: block; font-size: 12px; color: var(--muted); }
+.card h3 { margin: 16px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+@media (max-width: 800px) { .owner-panel { top: auto; height: 60%; width: 100%; border-left: 0; border-top: 1px solid var(--line); } }

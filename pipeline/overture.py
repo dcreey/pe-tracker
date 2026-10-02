@@ -59,7 +59,7 @@ def rows(region: Region, force: bool = False) -> list[dict]:
             "id": f"{industry}:{r['id']}", "industry": industry, "name": _clean(r["name"]),
             "address": _clean(r["address"]), "city": _clean(r["city"]), "state": region.state,
             "zip": _clean(r["zip"])[:5], "phone": _clean(r["phone"]), "profit_status": "unknown",
-            "size": None, "size_unit": None, "rating": None, "chain": _clean(r["brand"]),
+            "size": None, "size_unit": None, "rating": None, "chain": _clean(r["brand"]), "chain_size": None,
             "owners": [], "source": "Overture Maps Places", "source_id": r["id"],
             "website": _clean(r["website"]), "lat": r["lat"], "lon": r["lon"],
         })

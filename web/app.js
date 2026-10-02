@@ -18,14 +18,16 @@ const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const state = { meta: null, rows: [], industries: new Set(), statuses: new Set(), q: "", map: null, mapReady: false, byId: new Map() };
+const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), q: "", map: null, mapReady: false, byId: new Map() };
 
 async function main() {
-  const [meta, rows] = await Promise.all([
+  const [meta, rows, owners] = await Promise.all([
     fetch("data/meta.json").then((r) => r.json()),
     fetch("data/facilities.json").then((r) => r.json()),
+    fetch("data/owners.json").then((r) => r.json()),
   ]);
   state.meta = meta;
+  state.owners = owners;
   state.rows = rows;
   rows.forEach((r) => state.byId.set(r.id, r));
   meta.industries.filter((i) => i.status === "active").forEach((i) => state.industries.add(i.id));
@@ -36,6 +38,7 @@ async function main() {
   initMap();
   $("q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); update(); });
   $("card-close").addEventListener("click", () => $("card").close());
+  $("owner-close").addEventListener("click", () => { $("owner").hidden = true; });
 }
 
 const industryLabel = (id) => state.meta.industries.find((i) => i.id === id)?.label ?? id;
@@ -128,9 +131,7 @@ function openCard(r, fly) {
     ["Industry", industryLabel(r.industry)],
     ["Address", `${r.address}, ${r.city}, ${state.meta.region.id.toUpperCase()} ${r.zip}`],
     r.phone && ["Phone", r.phone],
-    r.parent && ["Operator / parent", r.parent],
     r.pe_sponsor && ["PE sponsor", r.pe_sponsor],
-    r.owners.length && ["Owners (CMS)", r.owners.slice(0, 8).join("; ") + (r.owners.length > 8 ? ` … +${r.owners.length - 8} more` : "")],
     r.size && ["Size", `${r.size} ${r.size_unit}`],
     r.rating && ["CMS rating", `${r.rating} of 5 stars`],
     ["Profit status", r.profit_status],
@@ -140,9 +141,70 @@ function openCard(r, fly) {
     <h2 id="card-title">${esc(r.name)}</h2>
     <span class="badge" style="background:${STATUS_COLORS[r.status]}">${esc(statusLabel(r.status))}</span>
     <p class="evidence">${esc(r.evidence)}</p>
-    <dl>${dl}</dl>`;
+    <dl>${dl}</dl>${ownersHtml(r)}`;
+  $("card-body").querySelectorAll(".owner-link").forEach((b) => b.addEventListener("click", () => { $("card").close(); openOwner(b.dataset.e); }));
   if (!$("card").open) $("card").showModal();
   if (fly && state.map) state.map.jumpTo({ center: [r.lon, r.lat], zoom: Math.max(state.map.getZoom(), 12) });
+}
+
+const ROLE = { owner: "Owner", manager: "Managing", affiliate: "Affiliated party", other: "Other role" };
+
+// "Name · Nursing homes 12 · Dialysis 2": the industries an owner appears in, next to its name.
+function indTags(ent) {
+  return Object.entries(ent.industries).sort((a, b) => b[1] - a[1])
+    .map(([i, n]) => `<span class="ind-tag">${esc(industryLabel(i))} ${n}</span>`).join("");
+}
+
+function ownerLink(e, name) {
+  const ent = state.owners[e];
+  return ent ? `<button type="button" class="owner-link" data-e="${esc(e)}">${esc(name)}</button>${indTags(ent)}` : esc(name);
+}
+
+function ownersHtml(r) {
+  const items = [];
+  if (r.parent_e && state.owners[r.parent_e]) {
+    items.push(`<li>${ownerLink(r.parent_e, state.owners[r.parent_e].name)}<span class="own-meta">Operator / parent${r.parent_e && state.owners[r.parent_e].sponsor ? ` · ${esc(sponsorText(state.owners[r.parent_e].sponsor))}` : ""}</span></li>`);
+  }
+  const merged = new Map(); // one line per owner, with every role it holds
+  for (const o of r.owners) {
+    if (o.e === r.parent_e) continue;
+    const m = merged.get(o.e) ?? { o, roles: [], pct: null, since: o.since };
+    m.roles.push(ROLE[o.role]);
+    if (o.pct != null) m.pct = o.pct;
+    merged.set(o.e, m);
+  }
+  for (const { o, roles, pct, since } of merged.values()) {
+    const meta = [[...new Set(roles)].join(", "), pct != null ? `${pct}% owned` : null, since ? `since ${since}` : null].filter(Boolean).join(" · ");
+    items.push(`<li>${ownerLink(o.e, o.n)}<span class="own-meta">${esc(meta)}</span></li>`);
+  }
+  return items.length ? `<h3>Owners and operators</h3><ul class="owners">${items.join("")}</ul>` : "";
+}
+
+const sponsorText = (sp) => (sp.reviewed ? `Backed by ${sp.name}` : `Reportedly backed by ${sp.name} (not yet reviewed)`);
+
+function openOwner(e) {
+  const ent = state.owners[e];
+  if (!ent) return;
+  const total = ent.total;
+  const inds = Object.entries(ent.industries).sort((a, b) => b[1] - a[1]);
+  const color = (id) => state.meta.industries.find((i) => i.id === id)?.color ?? "#64748b";
+  const stat = state.meta.statuses.filter((s) => ent.statuses[s.id])
+    .map((s) => `<div class="stat-row"><i class="dot" style="background:${STATUS_COLORS[s.id]}"></i>${esc(s.label)}<span class="count">${ent.statuses[s.id]}</span></div>`).join("");
+  const fac = ent.ids.map((id) => state.byId.get(id)).filter(Boolean)
+    .sort((a, b) => a.industry.localeCompare(b.industry) || a.name.localeCompare(b.name));
+  const nat = ent.national && ent.national > total ? `<p class="note">CMS lists ${ent.national} facilities in this chain nationwide; the counts here are Illinois only.</p>` : "";
+  $("owner-body").innerHTML = `
+    <h2>${esc(ent.name)}</h2>
+    <div class="kind">${ent.kind === "owner" ? "Owner named in CMS ownership filings" : "Operator / chain"} · ${total} Illinois ${total === 1 ? "facility" : "facilities"}</div>
+    ${ent.sponsor ? `<p class="note">${esc(sponsorText(ent.sponsor))}</p>` : ""}${nat}
+    <h3>By industry</h3>
+    ${inds.map(([i, n]) => `<div class="ind-row"><span>${esc(industryLabel(i))}</span><b>${n}</b><span class="track"><i style="width:${(n / total) * 100}%;background:${color(i)}"></i></span></div>`).join("")}
+    <h3>By ownership status</h3>${stat}
+    <h3>Facilities</h3>
+    <ul class="fac-list">${fac.map((f) => `<li><button type="button" data-id="${esc(f.id)}">${esc(f.name)}<span class="sub"> ${esc(industryLabel(f.industry))} · ${esc(f.city)}</span></button></li>`).join("")}</ul>`;
+  $("owner-body").querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openCard(state.byId.get(b.dataset.id), true)));
+  $("owner").hidden = false;
+  $("owner").scrollTop = 0;
 }
 
 const geojson = (rows) => ({

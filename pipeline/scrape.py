@@ -27,8 +27,6 @@ from .region import Region
 
 UA = "pe-tracker-research/0.1 (+https://github.com/dcreey/pe-tracker; ownership research, respects robots.txt)"
 MAX_BYTES = 1_500_000
-EXTRA_PAGES = 3
-PAGE_HINT = re.compile(r"about|team|privacy|terms|legal|notice|hipaa|who-we-are|our-story", re.I)
 SIGNAL_RX = re.compile(
     r"[^.\n]{0,120}\b(?:part of|a (?:division|brand|practice|partner) of|affiliated with|"
     r"managed by|powered by|supported by|in partnership with|dental support organization|"
@@ -80,22 +78,47 @@ def _parse(html: str) -> _Page:
     return p
 
 
-def _allowed(client: httpx.Client, url: str) -> bool:
+KINDS = ("privacy", "terms", "about")
+# Which link text/paths mean which page. Checked in this order, so a "privacy & terms" link
+# counts as privacy first and the terms probe still runs if no separate terms page turns up.
+KIND_RX = {
+    "privacy": re.compile(r"privacy|hipaa|npp\b|notice-of-privacy", re.I),
+    "terms": re.compile(r"terms|conditions|legal|disclaimer|\btos\b", re.I),
+    "about": re.compile(r"about|team|our-story|story|who-we-are|our-practice|doctors?|providers?|staff|meet", re.I),
+}
+# A page only counts toward coverage if its text actually talks about the topic (soft-404 guard).
+KIND_WORDS = {"privacy": re.compile(r"privacy", re.I), "terms": re.compile(r"terms|conditions|disclaimer", re.I),
+              "about": re.compile(r"about|our (?:team|story|practice|doctors)|meet", re.I)}
+PROBES = {
+    "privacy": ["/privacy-policy", "/privacy", "/privacy-policy/", "/privacy-notice", "/notice-of-privacy-practices", "/hipaa"],
+    "terms": ["/terms-of-service", "/terms", "/terms-and-conditions", "/terms-of-use", "/legal", "/disclaimer"],
+    "about": ["/about-us", "/about", "/our-team", "/meet-the-team", "/our-story"],
+}
+PER_KIND = 2  # pages fetched per kind (a site often splits "Terms" and "Terms of use")
+WAYBACK = "https://web.archive.org/web/2id_/{}"  # nearest snapshot to "2xxx", raw (no toolbar)
+
+
+def _allowed(client: httpx.Client, url: str, cache: dict) -> bool:
     u = urlparse(url)
-    rp = urllib.robotparser.RobotFileParser()
-    try:
-        r = client.get(f"{u.scheme}://{u.netloc}/robots.txt", timeout=8)
-        if r.status_code >= 400:
-            return True  # no robots.txt: allowed
-        rp.parse(r.text.splitlines())
-        return rp.can_fetch(UA, url)
-    except httpx.HTTPError:
-        return True
+    host = u.netloc
+    if host not in cache:
+        rp = urllib.robotparser.RobotFileParser()
+        try:
+            r = client.get(f"{u.scheme}://{host}/robots.txt", timeout=8)
+            if r.status_code < 400:
+                rp.parse(r.text.splitlines())
+                cache[host] = rp
+            else:
+                cache[host] = None  # no robots.txt: allowed
+        except httpx.HTTPError:
+            cache[host] = None
+    rp = cache[host]
+    return rp is None or rp.can_fetch(UA, url)
 
 
-def _get(client: httpx.Client, url: str) -> tuple[str, str] | None:
+def _get(client: httpx.Client, url: str, timeout: int = 15) -> tuple[str, str] | None:
     try:
-        with client.stream("GET", url, timeout=15) as r:
+        with client.stream("GET", url, timeout=timeout) as r:
             if r.status_code >= 400 or "html" not in r.headers.get("content-type", "html"):
                 return None
             body = b""
@@ -104,55 +127,116 @@ def _get(client: httpx.Client, url: str) -> tuple[str, str] | None:
                 if len(body) > MAX_BYTES:
                     break
             return str(r.url), body.decode(r.encoding or "utf-8", errors="replace")
-    except httpx.HTTPError:
+    except (httpx.HTTPError, ValueError):
         return None
+
+
+def _kind_of(href: str, label: str, host: str, link_host: str) -> str | None:
+    path = urlparse(href).path
+    text = f"{path} {label}"
+    for kind in KINDS:
+        if KIND_RX[kind].search(text):
+            # Legal pages are often hosted by the owner or a vendor, so they may be off-host;
+            # "about" pages only count on the practice's own site.
+            return kind if (kind != "about" or link_host == host) else None
+    return None
 
 
 def scrape_site(site_id: str, website: str) -> dict:
     url = website if website.startswith("http") else f"https://{website}"
-    out = {"id": site_id, "website": website, "status": "failed", "pages": [], "signals": [], "link_domains": []}
+    out = {"v": 3, "id": site_id, "website": website, "status": "failed", "pages": [], "signals": [],
+           "link_domains": [], "coverage": dict.fromkeys(KINDS, False), "thin": False, "wayback": None}
+    robots: dict = {}
     with httpx.Client(headers={"User-Agent": UA}, follow_redirects=True) as client:
-        if not _allowed(client, url):
+        if not _allowed(client, url, robots):
             out["status"] = "robots_blocked"
             return out
         home = _get(client, url)
+        via_archive = False
         if not home:
-            return out
+            # Dead or blocking site: use the Internet Archive's nearest snapshot instead.
+            home = _get(client, WAYBACK.format(url), timeout=30)
+            via_archive = home is not None
+            if not home:
+                return out
+        def fetch(u: str):
+            if via_archive:
+                got = _get(client, WAYBACK.format(u), timeout=30)
+                return (u, got[1]) if got else None
+            return _get(client, u)
+
         final_url, html = home
+        if via_archive:
+            m = re.search(r"/web/(\d{14})id_/", final_url)
+            out["wayback"] = m.group(1) if m else "unknown"
+            final_url = url
         host = urlparse(final_url).netloc.removeprefix("www.")
-        page = _parse(html)
-        pages = [(final_url, page)]
+        home_page = _parse(html)
+        pages = [(final_url, "home", home_page)]
         seen = {final_url}
-        for href, label in page.links:
-            if len(pages) > EXTRA_PAGES:
-                break
+        cands: dict[str, list[str]] = {k: [] for k in KINDS}
+        for href, label in home_page.links:
             full = urljoin(final_url, href).split("#")[0]
             u = urlparse(full)
-            if u.netloc.removeprefix("www.") != host or full in seen or not (PAGE_HINT.search(u.path) or PAGE_HINT.search(label)):
+            if u.scheme not in ("http", "https") or full in seen:
                 continue
+            kind = _kind_of(full, label, host, u.netloc.removeprefix("www."))
+            if kind and full not in cands[kind]:
+                cands[kind].append(full)
+
+        def take(kind: str, full: str) -> bool:
+            if full in seen:
+                return False
             seen.add(full)
-            got = _get(client, full)
-            if got:
-                pages.append((got[0], _parse(got[1])))
+            if not via_archive and not _allowed(client, full, robots):
+                return False
+            got = fetch(full)
+            if not got:
+                return False
+            page = _parse(got[1])
+            if not KIND_WORDS[kind].search(" ".join(page.text)[:20000]):
+                return False
+            pages.append((full, kind, page))
+            out["coverage"][kind] = True
+            return True
+
+        for kind in KINDS:  # legal pages first: they are where owners are named
+            got = 0
+            for full in cands[kind]:
+                if got >= PER_KIND:
+                    break
+                got += take(kind, full)
+            if not got:  # nothing linked (or linked pages were empty): probe the usual paths
+                base = f"{urlparse(final_url).scheme}://{urlparse(final_url).netloc}"
+                for path in PROBES[kind]:
+                    if take(kind, base + path):
+                        break
+
         signals, domains = [], set()
-        for page_url, p in pages:
+        for page_url, _, p in pages:
             text = " ".join(p.text)
             signals += [m.group(0).strip() for m in SIGNAL_RX.finditer(text)]
             signals += [f"© {m.group(1).strip()}" for m in COPYRIGHT_RX.finditer(text)]
             for href, _ in p.links:
                 d = urlparse(urljoin(page_url, href)).netloc.removeprefix("www.")
-                if d and d != host:
+                if d and d != host and "archive.org" not in d:
                     domains.add(d)
         out.update(
-            status="ok", pages=[u for u, _ in pages], link_domains=sorted(domains)[:80],
-            signals=list(dict.fromkeys(s[:240] for s in signals))[:25],
-            title=" ".join(pages[0][1].text[:12])[:120],
+            status="wayback" if via_archive else "ok",
+            pages=[{"url": u, "kind": k} for u, k, _ in pages], link_domains=sorted(domains)[:80],
+            signals=list(dict.fromkeys(s[:240] for s in signals))[:40],
+            thin=len(" ".join(home_page.text)) < 300,  # likely a JavaScript-rendered shell
         )
     return out
 
 
 def _cache(site_id: str):
     return paths.ensure(paths.RAW / "web") / f"{hashlib.sha1(site_id.encode()).hexdigest()[:16]}.json"
+
+
+def _fresh(site_id: str) -> bool:
+    c = _cache(site_id)
+    return c.exists() and json.loads(c.read_text()).get("v") == 3
 
 
 def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 8, industries=("dentist", "veterinarian")) -> None:
@@ -163,7 +247,7 @@ def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 8, indus
     # The pilot sample is split evenly across industries so neither one starves.
     by_ind = {i: [r for r in rows if r[2] == i] for i in industries}
     sample = [r for group in zip(*by_ind.values()) for r in group][:limit] if limit else rows
-    todo = [(i, w) for i, w, _ in sample if not _cache(i).exists()]
+    todo = [(i, w) for i, w, _ in sample if not _fresh(i)]
     print(f"  {len(sample)} sampled, {len(todo)} to fetch ({len(pool)} places have websites)", flush=True)
 
     def work(item):
@@ -177,8 +261,17 @@ def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 8, indus
     for s in sorted(set(statuses)):
         print(f"    {s}: {statuses.count(s)}")
 
-    results = [json.loads(_cache(i).read_text()) for i, _, _ in sample if _cache(i).exists()]
+    results = [json.loads(_cache(i).read_text()) for i, _, _ in sample if _fresh(i)]
     pl.DataFrame(
-        [{"id": r["id"], "scrape_status": r["status"], "signals": r["signals"], "link_domains": r["link_domains"], "pages": len(r["pages"])} for r in results],
-        schema={"id": pl.String, "scrape_status": pl.String, "signals": pl.List(pl.String), "link_domains": pl.List(pl.String), "pages": pl.Int64},
+        [{"id": r["id"], "scrape_status": r["status"], "signals": r["signals"], "link_domains": r["link_domains"],
+          "pages": len(r["pages"]), "has_privacy": r["coverage"]["privacy"], "has_terms": r["coverage"]["terms"],
+          "has_about": r["coverage"]["about"], "thin": r["thin"], "wayback": r["wayback"]} for r in results],
+        schema={"id": pl.String, "scrape_status": pl.String, "signals": pl.List(pl.String), "link_domains": pl.List(pl.String),
+                "pages": pl.Int64, "has_privacy": pl.Boolean, "has_terms": pl.Boolean, "has_about": pl.Boolean,
+                "thin": pl.Boolean, "wayback": pl.String},
     ).write_parquet(region.staged / "web_signals.parquet")
+    ok = [r for r in results if r["status"] in ("ok", "wayback")]
+    if ok:
+        n = len(ok)
+        print(f"  coverage of {n} loaded sites: " + ", ".join(f"{k} {sum(r['coverage'][k] for r in ok) * 100 // n}%" for k in KINDS)
+              + f"; {sum(r['status'] == 'wayback' for r in ok)} via Internet Archive; {sum(r['thin'] for r in ok)} look JS-rendered")
