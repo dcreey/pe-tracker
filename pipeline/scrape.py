@@ -166,13 +166,13 @@ def scrape_site(site_id: str, website: str, renderer=None) -> dict:
         via_archive = False
         if not home:
             # Dead or blocking site: use the Internet Archive's nearest snapshot instead.
-            home = _get(client, WAYBACK.format(url), timeout=30)
+            home = _get(client, WAYBACK.format(url), timeout=15)
             via_archive = home is not None
             if not home:
                 return out
         def fetch(u: str):
             if via_archive:
-                got = _get(client, WAYBACK.format(u), timeout=30)
+                got = _get(client, WAYBACK.format(u), timeout=15)
                 return (u, got[1]) if got else None
             return get(u)
 
@@ -344,7 +344,7 @@ def _fresh(site_id: str) -> bool:
     return c.exists() and json.loads(c.read_text()).get("v") == 4
 
 
-def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 8, industries=("dentist", "veterinarian"), render: bool = False) -> None:
+def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 24, industries=("dentist", "veterinarian"), render: bool = False) -> None:
     df = pl.read_parquet(region.staged / "facilities.parquet")
     pool = df.filter(pl.col("industry").is_in(list(industries)) & (pl.col("website") != "")).sort("id")
     rows = pool.select("id", "website", "industry").rows()
