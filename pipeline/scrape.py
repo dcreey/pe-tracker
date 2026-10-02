@@ -249,9 +249,14 @@ class _Browser:
 
     def __call__(self, url: str):
         try:
-            self._page.goto(url, wait_until="networkidle", timeout=25000)
-        except Exception:  # networkidle never settles on chatty sites: use whatever rendered
-            pass
+            resp = self._page.goto(url, wait_until="networkidle", timeout=25000)
+            if resp is not None and resp.status >= 400:
+                return None
+        except Exception as e:
+            # networkidle never settles on chatty sites: use what rendered. A dead domain or a
+            # refused connection leaves the blank page, which is a failure, not content.
+            if "Timeout" not in type(e).__name__ or self._page.url in ("", "about:blank"):
+                return None
         try:
             return self._page.url, self._page.content()
         except Exception:
@@ -265,16 +270,29 @@ class _Browser:
             pass
 
 
-def render_thin(workers: int = 4) -> int:
-    """Re-scrape JavaScript-rendered sites (thin homepage) with a headless browser."""
+def _resolves(website: str) -> bool:
+    """Dead domains (no DNS record) can't be fixed by a browser; skip them."""
+    import socket
+
+    host = urlparse(website if website.startswith("http") else f"https://{website}").hostname
+    try:
+        socket.getaddrinfo(host, 443)
+        return True
+    except (socket.gaierror, UnicodeError, TypeError):
+        return False
+
+
+def render_thin(workers: int = 6) -> int:
+    """Re-scrape JavaScript-rendered sites (thin homepage) and failed sites with a headless browser."""
     import threading
 
     todo = []
     for f in (paths.RAW / "web").glob("*.json"):
         r = json.loads(f.read_text())
-        if r.get("v") == 3 and r.get("thin") and not r.get("rendered") and r["status"] in ("ok", "wayback"):
+        retry = r["status"] == "failed" and _resolves(r["website"])  # 403s, timeouts, flaky hosts: one more try in a real browser
+        if r.get("v") == 3 and not r.get("rendered") and (retry or (r.get("thin") and r["status"] in ("ok", "wayback"))):
             todo.append((r["id"], r["website"]))
-    print(f"  {len(todo)} JavaScript-rendered sites to re-scrape in a headless browser", flush=True)
+    print(f"  {len(todo)} JavaScript-rendered sites to (re)try in a headless browser", flush=True)
     local = threading.local()
     browsers = []
 
@@ -287,7 +305,7 @@ def render_thin(workers: int = 4) -> int:
         old = json.loads(_cache(i).read_text())
         # Keep the rendered result only if it found something the plain fetch did not.
         better = sum(res["coverage"].values()) > sum(old["coverage"].values()) or len(res["pages"]) > len(old["pages"])
-        if better and res["status"] in ("ok", "wayback"):
+        if res["status"] in ("ok", "wayback") and (better or old["status"] == "failed"):
             _cache(i).write_text(json.dumps(res))
             return 1
         old["rendered"] = True
