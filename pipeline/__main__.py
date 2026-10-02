@@ -1,12 +1,12 @@
 import argparse
 
-from . import build, classify, cms, geocode, scrape, storage
+from . import build, classify, cms, geocode, ilsos, scrape, storage
 from .region import Region
 
 # fetch/geocode/classify/build work on one region config (config/regions/*.yaml); push/pull
 # sync the whole data tree with GCS.
 STEPS = ["fetch", "geocode", "scrape", "classify", "build"]
-EXTRA = ["push", "pull", "serve"]
+EXTRA = ["push", "pull", "serve", "ilsos"]
 
 
 def serve(port: int) -> None:
@@ -35,6 +35,7 @@ def main() -> None:
     parser.add_argument("--force", action="store_true", help="re-download source data")
     parser.add_argument("--limit", type=int, default=100, help="scrape: max sites (split across dentists/vets); 0 = all")
     parser.add_argument("--render", action="store_true", help="scrape: re-fetch JavaScript-rendered sites in a headless browser")
+    parser.add_argument("--all-ilsos", action="store_true", help="ilsos: download every file, not just the six used for ownership")
     parser.add_argument("--port", type=int, default=8080, help="port for `serve`")
     args = parser.parse_args()
 
@@ -56,6 +57,8 @@ def main() -> None:
             storage.push()
         elif step == "pull":
             storage.pull()
+        elif step == "ilsos":
+            ilsos.download(everything=args.all_ilsos, force=args.force)
         elif step == "serve":
             serve(args.port)
 
