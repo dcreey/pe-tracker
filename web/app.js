@@ -179,15 +179,21 @@ function ownersHtml(r) {
     }
     return [...m.values()];
   };
-  const via = merge(r.owners.filter((o) => o.via));
-  const direct = merge(r.owners.filter((o) => !o.via && o.e !== r.parent_e));
+  // Group owners under their parent company. A facility can sit under its CMS chain
+  // and also under a family reached only through an owner (a different parent).
+  const parentOf = (o) => state.owners[o.e]?.parent;
+  const extra = [...new Set(r.owners.map(parentOf).filter((p) => p && p !== r.parent_e))];
+  const direct = merge(r.owners.filter((o) => o.e !== r.parent_e && !parentOf(o)));
+  const group = (p, label) => {
+    const kids = merge(r.owners.filter((o) => o.e !== p && parentOf(o) === p));
+    const ent = state.owners[p];
+    const nested = kids.length
+      ? `<ul class="via">${kids.map(({ o, roles, pct }) => `<li><span class="via-label">Owned through</span> ${ownerLink(o.e, o.n)}<span class="own-meta">${esc(meta(roles, pct, o.since))}</span></li>`).join("")}</ul>` : "";
+    return `<li>${ownerLink(p, ent.name)}<span class="own-meta">${label}${ent.sponsor ? ` · ${esc(sponsorText(ent.sponsor))}` : ""}</span>${nested}</li>`;
+  };
   const items = [];
-  const parent = r.parent_e && state.owners[r.parent_e];
-  if (parent) {
-    const nested = via.length
-      ? `<ul class="via">${via.map(({ o, roles, pct }) => `<li><span class="via-label">Owned through</span> ${ownerLink(o.e, o.n)}<span class="own-meta">${esc(meta(roles, pct, o.since))}</span></li>`).join("")}</ul>` : "";
-    items.push(`<li>${ownerLink(r.parent_e, parent.name)}<span class="own-meta">Operator / parent${parent.sponsor ? ` · ${esc(sponsorText(parent.sponsor))}` : ""}</span>${nested}</li>`);
-  }
+  if (r.parent_e && state.owners[r.parent_e]) items.push(group(r.parent_e, "Operator / parent"));
+  for (const p of extra) if (state.owners[p]) items.push(group(p, "Parent company (through an owner)"));
   for (const { o, roles, pct } of direct) {
     items.push(`<li>${ownerLink(o.e, o.n)}<span class="own-meta">${esc(meta(roles, pct, o.since))}</span></li>`);
   }

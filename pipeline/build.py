@@ -108,7 +108,22 @@ def run(region: Region) -> None:
                 ent["parent"] = c
                 entities[c].setdefault("children", []).append(e)
                 break
+    # A facility whose only link to a family is a child company (CMS gave no chain label, or a
+    # different one) still lists the parent: it is added to the parent's facilities, and becomes
+    # the facility's operator/parent when it has none.
     for r in rows:
+        for o in r["owners"]:
+            p = entities.get(o["e"], {}).get("parent") if o["e"] else None
+            if not p:
+                continue
+            if not r["parent_e"]:
+                r["parent_e"] = p
+            pe_ = entities[p]
+            if r["id"] not in pe_["ids"]:
+                pe_["ids"].append(r["id"])
+                pe_["industries"][r["industry"]] = pe_["industries"].get(r["industry"], 0) + 1
+                pe_["statuses"][r["status"]] = pe_["statuses"].get(r["status"], 0) + 1
+                pe_["total"] = len(pe_["ids"])
         for o in r["owners"]:
             o["via"] = bool(o["e"] and entities.get(o["e"], {}).get("parent") == r["parent_e"])
     # Drop entities that are just one facility's own name (a lone chain label adds nothing).
