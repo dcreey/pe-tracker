@@ -23,7 +23,7 @@ import polars as pl
 import yaml
 
 from . import paths
-from . import candidates
+from . import candidates, nppes
 from .names import slug
 from .region import Region
 
@@ -59,13 +59,13 @@ def _snippet(text: str, m: re.Match, pad: int = 90) -> str:
     return " ".join(text[max(0, m.start() - pad): m.end() + pad].split())
 
 
-def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str = "", cands: list | None = None, shared: tuple | None = None) -> dict:
-    res = _classify(r, web, firms, weak, skip, national, text, cands or [], shared)
+def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str = "", cands: list | None = None, shared: tuple | None = None, reg: dict | None = None) -> dict:
+    res = _classify(r, web, firms, weak, skip, national, text, cands or [], shared, reg)
     res["review_lead"] = " | ".join(web["leads"])[:300] if web and web.get("leads") and res["status"] in ("independent", "unknown", "corporate", "possible_parent") else ""
     return res
 
 
-def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str, cands: list, shared: tuple | None = None) -> dict:
+def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str, cands: list, shared: tuple | None = None, reg: dict | None = None) -> dict:
     names = [("CMS/source name", n) for n in [r["name"], r["chain"], *(o["name"] for o in r["owners"])] if n]
     if web and web["scrape_status"] in ("ok", "wayback"):
         names += [("Website text", n) for n in web["signals"]] + [("Website link", n) for n in web["link_domains"]]
@@ -92,6 +92,10 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
             return {"status": "possible_pe", "parent": r["chain"] or n, "pe_sponsor": None, "confidence": "low",
                     "evidence": f"Owner “{n}” looks like an investment vehicle; not confirmed"}
     if r["industry"] in SCRAPED:
+        if reg:
+            hit = _registry(reg)
+            if hit:
+                return hit
         if shared:  # same website as other practices at different addresses: a multi-location group
             dom, n = shared
             return {"status": "possible_parent", "parent": dom, "pe_sponsor": None, "confidence": "medium" if n >= 3 else "low",
@@ -106,6 +110,12 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
             return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "low",
                     "evidence": f"Checked {web['pages']} website page(s): no known chain or owner named. Not proof of independence."}
         why = {"robots_blocked": "website disallows automated access", "failed": "website could not be fetched"}.get(web["scrape_status"] if web else "", "website not checked yet" if r["website"] else "no website listed")
+        if reg:  # no website to read, but the national provider registry has something to say
+            if reg["kind"] == "solo":
+                return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "low",
+                        "evidence": f"No website. Registered in the national provider registry (NPI {reg['npi']}) as an individual practitioner with no parent organization. Not proof of independence."}
+            return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "low",
+                    "evidence": f"No website. Registry record (NPI {reg['npi']}) shows a stand-alone practice: no parent organization, in-state mailing address, official not shared with other practices. Not proof of independence."}
         return {"status": "unknown", "parent": None, "pe_sponsor": None, "confidence": "low", "evidence": f"Ownership unknown: {why}"}
     if r["industry"] in OWNER_FILE:
         if not r["ownership_known"]:
@@ -123,6 +133,30 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
                 "evidence": f"Part of the {r['chain']} chain per CMS"}
     return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "high",
             "evidence": "No chain affiliation in CMS data"}
+
+
+def _registry(reg: dict) -> dict | None:
+    """Group signals from the NPI registry. The authorized official is a person, so only counts and
+    the official's title are shown, never the name."""
+    if reg["kind"] != "org":
+        return None
+    npi = reg["npi"]
+    if reg["parent"] and reg["parent_n"] >= 2:
+        return {"status": "possible_parent", "parent": reg["parent"].title(), "pe_sponsor": None, "confidence": "medium",
+                "evidence": f"Registry (NPI {npi}) lists this practice as part of “{reg['parent']}”, which has {reg['parent_n']} Illinois dental registrations; unreviewed"}
+    if reg["mail_state"] and reg["mail_state"] != "IL":
+        return {"status": "possible_parent", "parent": f"Out-of-state mailing address ({reg['mail_city'].title()}, {reg['mail_state']})", "pe_sponsor": None,
+                "confidence": "low" if reg["mail_n"] < 3 else "medium",
+                "evidence": f"Registry (NPI {npi}) gives a mailing address in {reg['mail_city'].title()}, {reg['mail_state']}"
+                            + (f", shared by {reg['mail_n']} Illinois practices" if reg["mail_n"] >= 2 else "") + ": a possible corporate office; unreviewed"}
+    owner_like = re.search(r"owner|dentist|dds|dmd|president|ceo|partner|member|principal|doctor|\bmd\b|secretary|treasurer", reg["ao_title"] or "", re.I)
+    # An owner running 3-9 offices signs for all of them: that's a local group. Staff signing for
+    # many practices (manager, coordinator) or any group of 10+ points to a management company.
+    if reg["ao_n"] >= 10 or (reg["ao_n"] >= 3 and not owner_like):
+        title = (reg["ao_title"] or "an official").title()
+        return {"status": "possible_parent", "parent": f"Shared registry official ({reg['ao_n']} practices)", "pe_sponsor": None, "confidence": "low",
+                "evidence": f"Registry (NPI {npi}): the authorized official ({title}) is the same person for {reg['ao_n']} Illinois dental practices, so these form a group (could be locally owned); unreviewed"}
+    return None
 
 
 def registrable(website: str) -> str:
@@ -196,10 +230,14 @@ def run(region: Region) -> None:
     national = {(i, k): n for i, k, n in nat.iter_rows()}
     tx_path = region.staged / "web_texts.parquet"
     texts = dict(pl.read_parquet(tx_path).iter_rows()) if tx_path.exists() else {}
+    regs = {}
+    if (paths.SHARED / f"nppes_{region.id}_dental.parquet").exists():
+        regs = nppes.match_places(df.filter(pl.col("industry") == "dentist"), pl.read_parquet(paths.SHARED / f"nppes_{region.id}_dental.parquet"))
+        print(f"  NPI registry matches: {len(regs)} dentist places")
     cands = find_candidates(df, texts, firms, region)
     shared = domain_groups(df, web)
     print(f"  shared-domain practices: {len(shared)}")
-    res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national, texts.get(r["id"], ""), cands.get(r["id"]), shared.get(r["id"])) for r in df.iter_rows(named=True)]
+    res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national, texts.get(r["id"], ""), cands.get(r["id"]), shared.get(r["id"]), regs.get(r["id"])) for r in df.iter_rows(named=True)]
     new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead"]
     df = df.select([c for c in df.columns if c not in new]).hstack(pl.DataFrame(res, schema={c: pl.String for c in new}))
     df.write_parquet(path)
