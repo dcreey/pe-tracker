@@ -1,0 +1,33 @@
+# Is this place really a dental / veterinary clinic? Overture's categories are crowd- and SEO-polluted
+# (puppy sellers filed as veterinarians, dental labs as dentists), so every dentist/vet place is checked
+# against these rules; failures are removed from the map and kept, with the reason, in
+# staged/<region>/excluded.parquet so the rules can be tuned. All patterns are case-insensitive regexes.
+
+# Words in a NAME that make a place clearly not a clinic ...
+name_not_a_clinic:
+  - "puppy|puppies|kitten|breeder|for sale|for adoption|\\badopt"
+  - "groom(er|ing)|\\bkennels?\\b|dog training|obedience|\\bpet (store|shop|supplies|sitting|hotel|resort)\\b|cremation|memorial"
+  - "insurance|\\brealty\\b|attorney|law (firm|office)|\\bbilling\\b|staffing|software|marketing|wholesale|manufactur"
+  - "denture lab|dental lab|dental laborator|\\blaborator|zoetis|reference lab|\\blabs?\\b"
+# ... unless the name also says clinic in a strong way (e.g. "Animal Hospital & Grooming").
+name_clinic_words: "hospital|clinic|veterinar|\\bdvm\\b|\\bvet\\b|dentist|dentistry|orthodon|periodon|endodon|oral (and|&) maxillofacial|oral surg|\\bdds\\b|\\bdmd\\b|dental (care|center|group|associates|office|practice)|animal (medical|care|health) "
+
+# Website text (scraped legal/about/home pages): breeder / seller language
+text_breeder: "puppies for sale|puppies available|available puppies|our puppies|puppy for sale|kittens for sale|available kittens|litter|breeder|adopt a (puppy|kitten)|puppy price"
+text_clinic: "veterinarian|dvm|vaccinat|spay|neuter|annual exam|wellness exam|new patients|our doctors|dr\\.|dentist|dentistry|dds|dmd|appointment|cleaning|crown|orthodont|root canal|implant"
+# Website text: business-to-business language (labs, suppliers, software, consultants)
+text_b2b: "for dental professionals|dental laborator|we fabricate|crowns? (are )?(made|fabricated) (in|by)|wholesale|request a quote|pet food|reference laborator|diagnostic laborator|our (laboratory|lab) (services|team)|lab (case|work) (submission|pick)"
+text_patient: "new patients|schedule (an )?appointment|book (an )?appointment|our dentists|our doctors|our veterinarians|your pet|your smile|patient forms"
+
+# Overture secondary categories that mean "not a clinic"
+alternates_not_a_clinic: "pet_breeder|pet_store|pet_groomer|animal_shelter|animal_rescue|b2b_dental_lab|dental_supply_store|laboratory_testing|pet_boarding|pet_training|pet_sitting|insurance_agency|real_estate"
+
+# Minimum evidence to remove on text alone (hits)
+min_breeder_hits: 2
+min_b2b_hits: 2
+max_clinic_hits_to_still_remove: 2
+
+# A web address that says supplier / lab / staffing (checked against the host name only)
+website_not_a_clinic: "supply|supplies|dentallab|dental-lab|\\blab\\b|labs\\.|laborator|wholesale|equipment|software|staffing|products\\."
+# A real clinic's site is full of clinical vocabulary; text-only removal needs fewer hits than this
+max_clinic_hits_text_rules: 20

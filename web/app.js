@@ -34,7 +34,7 @@ async function main() {
   meta.industries.filter((i) => i.status === "active").forEach((i) => state.industries.add(i.id));
   meta.statuses.forEach((s) => state.statuses.add(s.id));
   $("area-name").textContent = meta.region.name;
-  $("data-meta").textContent = `Data built ${meta.built}. Source: CMS Provider Data. ${meta.unplaced} facilit${meta.unplaced === 1 ? "y" : "ies"} could not be placed on the map.`;
+  $("data-meta").textContent = `Data built ${meta.built}. Source: CMS Provider Data. ${meta.unplaced} facilit${meta.unplaced === 1 ? "y" : "ies"} could not be placed on the map.${Object.keys(meta.excluded ?? {}).length ? ` ${Object.values(meta.excluded).reduce((a, b) => a + b, 0)} listings were removed because they are not dental or veterinary clinics (puppy sellers, labs, groomers and similar).` : ""}`;
   readHash();
   initMap();
   $("q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); update(); });

@@ -23,7 +23,7 @@ import polars as pl
 import yaml
 
 from . import paths
-from . import candidates, nppes
+from . import candidates, nppes, relevance
 from .names import slug
 from .region import Region
 
@@ -266,6 +266,14 @@ def find_candidates(df, texts: dict, firms, region: Region) -> dict[str, list[di
 def run(region: Region) -> None:
     path = region.staged / "facilities.parquet"
     df = pl.read_parquet(path)
+    # Classification must start from the full list every time: bring back what an earlier run removed,
+    # and drop earlier classification columns, so reruns (and rule changes) are idempotent.
+    df = df.drop([c for c in ("status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead") if c in df.columns])
+    ex_path = region.staged / "excluded.parquet"
+    if ex_path.exists():
+        back = pl.read_parquet(ex_path).drop("excluded_reason", strict=False)
+        back = back.drop([c for c in back.columns if c not in df.columns])
+        df = pl.concat([df, back.select([c for c in df.columns if c in back.columns])], how="diagonal").unique(subset="id", keep="first", maintain_order=True)
     web_path = region.staged / "web_signals.parquet"
     web = {r["id"]: r for r in pl.read_parquet(web_path).iter_rows(named=True)} if web_path.exists() else {}
     firms, weak, skip = _load()
@@ -273,6 +281,11 @@ def run(region: Region) -> None:
     national = {(i, k): n for i, k, n in nat.iter_rows()}
     tx_path = region.staged / "web_texts.parquet"
     texts = dict(pl.read_parquet(tx_path).iter_rows()) if tx_path.exists() else {}
+    # Drop places that are not really clinics (puppy sellers, labs, groomers...); kept with their reason for tuning.
+    protect = re.compile("|".join(f"(?:{rx.pattern})" for rx, _ in firms), re.I)
+    df, excluded = relevance.filter_places(df, {i: t for i, t in texts.items()}, protect)
+    excluded.write_parquet(region.staged / "excluded.parquet")
+    print(f"  removed {excluded.height} non-clinic listings: " + ", ".join(f"{r} {n}" for r, n in excluded.group_by("excluded_reason").len().iter_rows()) if excluded.height else "  removed 0 non-clinic listings")
     regs = {}
     if (paths.SHARED / f"nppes_{region.id}_dental.parquet").exists():
         regs = nppes.match_places(df.filter(pl.col("industry") == "dentist"), pl.read_parquet(paths.SHARED / f"nppes_{region.id}_dental.parquet"), region.id)

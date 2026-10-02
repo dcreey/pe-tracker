@@ -57,7 +57,8 @@ def fetch(region: Region, force: bool = False) -> pl.DataFrame:
                phones[1] as phone, addresses[1]['freeform'] as address, addresses[1]['locality'] as city,
                addresses[1]['postcode'] as zip, ST_Y(geometry) as lat, ST_X(geometry) as lon, confidence,
                brand['names']['primary'] as brand, operating_status,
-               emails[1] as email, phones as phones
+               emails[1] as email, phones as phones,
+               taxonomy['alternates'] as alternates
         from {src}
         where bbox['xmin'] between {xmin} and {xmax} and bbox['ymin'] between {ymin} and {ymax}
           and addresses[1]['region'] = '{region.state}'
@@ -124,6 +125,7 @@ def rows(region: Region, force: bool = False) -> list[dict]:
             "zip": _clean(r["zip"])[:5], "phone": _clean(r["phone"]), "profit_status": "unknown",
             "size": None, "size_unit": None, "rating": None, "chain": _clean(r["brand"]), "chain_size": None,
             "owners": [], "source": "Overture Maps Places", "source_id": r["id"],
+            "category": r["category"], "alternates": ",".join(r["alternates"] or []),
             "website": _clean(r["website"]), "website_source": "", "lat": r["lat"], "lon": r["lon"], "place_confidence": r["confidence"], "ownership_known": False, "change_note": "",
         })
     print(f"  recovered {fill_websites(out, raw)} missing websites from email domains / sibling listings", flush=True)

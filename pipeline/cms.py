@@ -43,7 +43,7 @@ SCHEMA = {
     "owners": pl.List(OWNER), "source": pl.String, "source_id": pl.String,
     "website": pl.String, "lat": pl.Float64, "lon": pl.Float64,
     "ownership_known": pl.Boolean, "place_confidence": pl.Float64, "change_note": pl.String,
-    "website_source": pl.String,
+    "website_source": pl.String, "category": pl.String, "alternates": pl.String,
 }
 
 
@@ -102,7 +102,7 @@ def _row(industry: str, source_id: str, name, address, city, state, zip_, phone,
         "chain": _clean(kw.get("chain")), "chain_size": kw.get("chain_size"), "owners": kw.get("owners") or [],
         "source": kw["source"], "source_id": source_id,
         "website": "", "lat": None, "lon": None, "ownership_known": industry in ("nursing_home", "dialysis"),
-        "place_confidence": None, "change_note": kw.get("change_note", ""), "website_source": "",
+        "place_confidence": None, "change_note": kw.get("change_note", ""), "website_source": "", "category": "", "alternates": "",
     }
 
 

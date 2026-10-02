@@ -141,6 +141,8 @@ def run(region: Region) -> None:
         "built": date.today().isoformat(), "industries": inds,
         "statuses": [{"id": s, "label": LABELS[s]} for s in STATUSES],
         "unplaced": df.height - placed.height,
+        "excluded": dict(pl.read_parquet(region.staged / "excluded.parquet").group_by("excluded_reason").len().iter_rows())
+        if (region.staged / "excluded.parquet").exists() else {},
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     print(f"wrote {len(rows)} facilities, {len(entities)} owner/operator entities ({df.height - placed.height} unplaced) to {out}")
