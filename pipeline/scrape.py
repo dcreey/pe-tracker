@@ -94,6 +94,14 @@ PROBES = {
     "terms": ["/terms-of-service", "/terms", "/terms-and-conditions", "/terms-of-use", "/legal", "/disclaimer"],
     "about": ["/about-us", "/about", "/our-team", "/meet-the-team", "/our-story"],
 }
+# Phrases that suggest a rename, sale or closure; kept as short snippets for a person to review.
+CHANGE_RX = re.compile(
+    r"[^.\n]{0,80}\b(?:formerly(?: known as)?|now part of|has joined|have joined|recently (?:joined|acquired|sold)|under new "
+    r"(?:ownership|management)|new name|rebrand\w*|acquired by|merged with|permanently closed|no longer (?:in business|open|"
+    r"accepting)|has closed|we have moved)\b[^.\n]{0,80}", re.I)
+OUT_OF_STATE_RX = re.compile(r"\b([A-Z]{2})\s+\d{5}(?:-\d{4})?\b")
+STATES = set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split())
+TEXT_CAP = 3000  # chars kept from the start and from the end of each page (owners are named in intros and footers)
 PER_KIND = 2  # pages fetched per kind (a site often splits "Terms" and "Terms of use")
 WAYBACK = "https://web.archive.org/web/2id_/{}"  # nearest snapshot to "2xxx", raw (no toolbar)
 
@@ -145,9 +153,9 @@ def _kind_of(href: str, label: str, host: str, link_host: str) -> str | None:
 def scrape_site(site_id: str, website: str, renderer=None) -> dict:
     """`renderer(url) -> (final_url, html) | None` swaps plain HTTP for a headless browser (JS sites)."""
     url = website if website.startswith("http") else f"https://{website}"
-    out = {"v": 3, "id": site_id, "website": website, "status": "failed", "pages": [], "signals": [],
+    out = {"v": 4, "id": site_id, "website": website, "status": "failed", "pages": [], "signals": [],
            "link_domains": [], "coverage": dict.fromkeys(KINDS, False), "thin": False, "wayback": None,
-           "rendered": renderer is not None}
+           "rendered": renderer is not None, "texts": [], "leads": [], "change_signals": [], "final_host": ""}
     robots: dict = {}
     with httpx.Client(headers={"User-Agent": UA}, follow_redirects=True) as client:
         if not _allowed(client, url, robots):
@@ -215,9 +223,17 @@ def scrape_site(site_id: str, website: str, renderer=None) -> dict:
                     if take(kind, base + path):
                         break
 
-        signals, domains = [], set()
-        for page_url, _, p in pages:
+        signals, domains, texts, leads, changes = [], set(), [], [], []
+        for page_url, kind, p in pages:
             text = " ".join(p.text)
+            clipped = text if len(text) <= 2 * TEXT_CAP else text[:TEXT_CAP] + " … " + text[-TEXT_CAP:]
+            texts.append({"kind": kind, "url": page_url, "text": clipped})
+            if kind in ("privacy", "terms"):  # a legal contact outside the practice's own state is a lead
+                for m in OUT_OF_STATE_RX.finditer(text):
+                    if m.group(1) in STATES and m.group(1) != "IL":
+                        leads.append(text[max(0, m.start() - 130): m.end()].strip())
+            if kind in ("home", "about"):
+                changes += [m.group(0).strip() for m in CHANGE_RX.finditer(text)]
             signals += [m.group(0).strip() for m in SIGNAL_RX.finditer(text)]
             signals += [f"© {m.group(1).strip()}" for m in COPYRIGHT_RX.finditer(text)]
             for href, _ in p.links:
@@ -229,6 +245,8 @@ def scrape_site(site_id: str, website: str, renderer=None) -> dict:
             pages=[{"url": u, "kind": k} for u, k, _ in pages], link_domains=sorted(domains)[:80],
             signals=list(dict.fromkeys(s[:240] for s in signals))[:40],
             thin=len(" ".join(home_page.text)) < 300,  # likely a JavaScript-rendered shell
+            texts=texts, leads=list(dict.fromkeys(leads))[:3], change_signals=list(dict.fromkeys(c[:200] for c in changes))[:5],
+            final_host=host,
         )
     return out
 
@@ -274,6 +292,7 @@ def _resolves(website: str) -> bool:
     """Dead domains (no DNS record) can't be fixed by a browser; skip them."""
     import socket
 
+    socket.setdefaulttimeout(6)
     host = urlparse(website if website.startswith("http") else f"https://{website}").hostname
     try:
         socket.getaddrinfo(host, 443)
@@ -286,12 +305,13 @@ def render_thin(workers: int = 6) -> int:
     """Re-scrape JavaScript-rendered sites (thin homepage) and failed sites with a headless browser."""
     import threading
 
-    todo = []
-    for f in (paths.RAW / "web").glob("*.json"):
-        r = json.loads(f.read_text())
-        retry = r["status"] == "failed" and _resolves(r["website"])  # 403s, timeouts, flaky hosts: one more try in a real browser
-        if r.get("v") == 3 and not r.get("rendered") and (retry or (r.get("thin") and r["status"] in ("ok", "wayback"))):
-            todo.append((r["id"], r["website"]))
+    recs = [json.loads(f.read_text()) for f in (paths.RAW / "web").glob("*.json")]
+    recs = [r for r in recs if r.get("v") == 4 and not r.get("rendered")]
+    failed = [r for r in recs if r["status"] == "failed"]
+    with ThreadPoolExecutor(64) as ex:  # DNS lookups of dead domains are slow one at a time
+        alive = {r["id"] for r, ok in zip(failed, ex.map(lambda r: _resolves(r["website"]), failed)) if ok}
+    todo = [(r["id"], r["website"]) for r in recs
+            if r["id"] in alive or (r.get("thin") and r["status"] in ("ok", "wayback"))]
     print(f"  {len(todo)} JavaScript-rendered sites to (re)try in a headless browser", flush=True)
     local = threading.local()
     browsers = []
@@ -321,7 +341,7 @@ def render_thin(workers: int = 6) -> int:
 
 def _fresh(site_id: str) -> bool:
     c = _cache(site_id)
-    return c.exists() and json.loads(c.read_text()).get("v") == 3
+    return c.exists() and json.loads(c.read_text()).get("v") == 4
 
 
 def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 8, industries=("dentist", "veterinarian"), render: bool = False) -> None:
@@ -352,11 +372,18 @@ def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 8, indus
     pl.DataFrame(
         [{"id": r["id"], "scrape_status": r["status"], "signals": r["signals"], "link_domains": r["link_domains"],
           "pages": len(r["pages"]), "has_privacy": r["coverage"]["privacy"], "has_terms": r["coverage"]["terms"],
-          "has_about": r["coverage"]["about"], "thin": r["thin"], "wayback": r["wayback"], "rendered": r.get("rendered", False)} for r in results],
+          "has_about": r["coverage"]["about"], "thin": r["thin"], "wayback": r["wayback"], "rendered": r.get("rendered", False),
+          "leads": r["leads"], "change_signals": r["change_signals"], "final_host": r["final_host"]} for r in results],
         schema={"id": pl.String, "scrape_status": pl.String, "signals": pl.List(pl.String), "link_domains": pl.List(pl.String),
                 "pages": pl.Int64, "has_privacy": pl.Boolean, "has_terms": pl.Boolean, "has_about": pl.Boolean,
-                "thin": pl.Boolean, "wayback": pl.String, "rendered": pl.Boolean},
+                "thin": pl.Boolean, "wayback": pl.String, "rendered": pl.Boolean, "leads": pl.List(pl.String),
+                "change_signals": pl.List(pl.String), "final_host": pl.String},
     ).write_parquet(region.staged / "web_signals.parquet")
+    # Legal/about page text, so owners can be matched against any list later without re-fetching.
+    pl.DataFrame(
+        [{"id": r["id"], "text": "\n".join(f"[{t['kind']}] {t['text']}" for t in r["texts"])} for r in results if r["texts"]],
+        schema={"id": pl.String, "text": pl.String},
+    ).write_parquet(region.staged / "web_texts.parquet", compression="zstd")
     ok = [r for r in results if r["status"] in ("ok", "wayback")]
     if ok:
         n = len(ok)

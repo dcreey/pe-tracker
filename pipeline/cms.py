@@ -12,6 +12,7 @@ organization owners (nursing homes only, from the federal ownership disclosure).
 
 import json
 import re
+from datetime import date, datetime, timedelta
 
 import httpx
 import polars as pl
@@ -41,7 +42,7 @@ SCHEMA = {
     "chain": pl.String, "chain_size": pl.Int64,
     "owners": pl.List(OWNER), "source": pl.String, "source_id": pl.String,
     "website": pl.String, "lat": pl.Float64, "lon": pl.Float64,
-    "ownership_known": pl.Boolean,
+    "ownership_known": pl.Boolean, "place_confidence": pl.Float64, "change_note": pl.String,
 }
 
 
@@ -100,6 +101,7 @@ def _row(industry: str, source_id: str, name, address, city, state, zip_, phone,
         "chain": _clean(kw.get("chain")), "chain_size": kw.get("chain_size"), "owners": kw.get("owners") or [],
         "source": kw["source"], "source_id": source_id,
         "website": "", "lat": None, "lon": None, "ownership_known": industry in ("nursing_home", "dialysis"),
+        "place_confidence": None, "change_note": kw.get("change_note", ""),
     }
 
 
@@ -136,7 +138,8 @@ def nursing_homes(region: Region, force: bool) -> list[dict]:
             "nursing_home", ccn, r["provider_name"], r["provider_address"], r["citytown"], r["state"],
             r["zip_code"], r["telephone_number"], r["ownership_type"],
             size=_num(r["number_of_certified_beds"], int), size_unit="beds",
-            rating=_num(r.get("overall_rating")), chain=r["chain_name"], chain_size=_num(r.get("number_of_facilities_in_chain"), int),
+            rating=_num(r.get("overall_rating")), chain=r["chain_name"],
+            change_note="CMS reports this nursing home changed ownership in the last 12 months" if r.get("provider_changed_ownership_in_last_12_months") == "Y" else "", chain_size=_num(r.get("number_of_facilities_in_chain"), int),
             owners=sorted(owners.get(ccn, {}).values(), key=lambda e: (e["role"] != "owner", -(e["pct"] or 0), e["name"])),
             source="CMS Nursing Home Provider Information + Ownership",
         ))
@@ -208,6 +211,27 @@ def enrich_from_pecos(rows: list[dict], force: bool) -> None:
     pl.DataFrame(national, schema={"industry": pl.String, "key": pl.String, "n": pl.Int64}).write_parquet(paths.ensure(paths.SHARED) / "owner_national.parquet")
 
 
+def _parse_date(s: str):
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(s.strip(), fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def add_change_notes(rows: list[dict], months: int = 24) -> None:
+    """Flag facilities where an owner became associated recently: a likely acquisition."""
+    cutoff = date.today() - timedelta(days=months * 30)
+    for r in rows:
+        if r["change_note"]:
+            continue
+        recent = [(d, o["name"]) for o in r["owners"] if o["role"] == "owner" and (d := _parse_date(o["since"] or "")) and d >= cutoff]
+        if recent:
+            d, name = max(recent)
+            r["change_note"] = f"Owner {name} became associated {d.strftime('%b %Y')} (within the last {months // 12} years)"
+
+
 def run(region: Region, force: bool = False) -> None:
     from . import overture
 
@@ -217,6 +241,7 @@ def run(region: Region, force: bool = False) -> None:
         print(f"  {industry}: {len(got)} facilities", flush=True)
         rows += got
     enrich_from_pecos(rows, force)
+    add_change_notes(rows)
     got = overture.rows(region, force)
     print(f"  dentist + veterinarian (Overture): {len(got)} places", flush=True)
     rows += got

@@ -48,10 +48,24 @@ def _firm_result(hit: str, f: dict, confidence: str, via: str) -> dict:
             "evidence": f"{via} “{hit}” matches the {f['parent']} chain"}
 
 
-def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict) -> dict:
+def _snippet(text: str, m: re.Match, pad: int = 90) -> str:
+    return " ".join(text[max(0, m.start() - pad): m.end() + pad].split())
+
+
+def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str = "") -> dict:
+    res = _classify(r, web, firms, weak, skip, national, text)
+    res["review_lead"] = " | ".join(web["leads"])[:300] if web and web["leads"] and res["status"] in ("independent", "unknown", "corporate") else ""
+    return res
+
+
+def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str) -> dict:
     names = [("CMS/source name", n) for n in [r["name"], r["chain"], *(o["name"] for o in r["owners"])] if n]
     if web and web["scrape_status"] in ("ok", "wayback"):
         names += [("Website text", n) for n in web["signals"]] + [("Website link", n) for n in web["link_domains"]]
+        for rx, f in firms:  # full legal/about page text, matched against the whole chain list
+            m = rx.search(text) if text else None
+            if m:
+                return _firm_result(_snippet(text, m), f, "medium", "Website text")
     conf = "high" if r["industry"] in CMS_ENRICHED else "medium"
     for rx, f in firms:
         for via, n in names:
@@ -102,8 +116,10 @@ def run(region: Region) -> None:
     firms, weak, skip = _load()
     nat = pl.read_parquet(paths.SHARED / "owner_national.parquet")
     national = {(i, k): n for i, k, n in nat.iter_rows()}
-    res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national) for r in df.iter_rows(named=True)]
-    new = ["status", "parent", "pe_sponsor", "evidence", "confidence"]
+    tx_path = region.staged / "web_texts.parquet"
+    texts = dict(pl.read_parquet(tx_path).iter_rows()) if tx_path.exists() else {}
+    res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national, texts.get(r["id"], "")) for r in df.iter_rows(named=True)]
+    new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead"]
     df = df.select([c for c in df.columns if c not in new]).hstack(pl.DataFrame(res, schema={c: pl.String for c in new}))
     df.write_parquet(path)
     print(df.group_by("industry", "status").len().sort("industry", "status"))

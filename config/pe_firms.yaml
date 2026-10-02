@@ -27,7 +27,14 @@ firms:
   - {match: "affordable\\s*dentures", parent: Affordable Dentures & Implants}
   - {match: "clear\\s*choice", parent: ClearChoice Dental Implant Centers}
   - {match: "\\bsmile\\s*direct", parent: SmileDirectClub}
+  - {match: "mortenson\\s*dental", parent: Mortenson Dental Partners}
+  - {match: "sonrava", parent: Sonrava Health}
+  - {match: "smile\\s*doctors", parent: Smile Doctors}
+  - {match: "dental\\s*365", parent: Dental365}
   # --- Veterinary chains ---
+  - {match: "\\bvetcor\\b", parent: VetCor, note: "Flagged by the project owner as likely PE-backed; sponsor not yet researched."}
+  - {match: "rarebreed", parent: Rarebreed Veterinary Partners}
+  - {match: "encore\\s*vet", parent: Encore Vet Group}
   - {match: "\\bvca\\b", parent: VCA Animal Hospitals (Mars)}
   - {match: "banfield\\s*pet", parent: Banfield Pet Hospital (Mars)}
   - {match: "blue\\s*pearl", parent: BluePearl (Mars)}

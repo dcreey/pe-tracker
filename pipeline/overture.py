@@ -5,6 +5,8 @@ One bbox + state query against the latest release, cached to raw/overture/{relea
 same facility schema as the CMS sources and add a `website` for the scrape step.
 """
 
+import re
+
 import duckdb
 import httpx
 import polars as pl
@@ -19,10 +21,17 @@ CATALOG = "https://stac.overturemaps.org/catalog.json"
 INDUSTRY = {
     "dental_clinic": "dentist", "general_dentistry": "dentist", "cosmetic_dentistry": "dentist",
     "pediatric_dentistry": "dentist", "orthodontics": "dentist", "oral_and_maxillofacial_surgery": "dentist",
-    "endodontics": "dentist", "periodontics": "dentist", "dental_hygiene": "dentist",
+    "endodontics": "dentist", "periodontics": "dentist", "prosthodontics": "dentist", "dental_hygiene": "dentist",
     "veterinarian": "veterinarian", "animal_hospital": "veterinarian", "veterinary_care": "veterinarian",
     "emergency_pet_hospital": "veterinarian",
 }
+# Real clinics are often filed under a generic category. For these, the *name* has to say
+# dental/vet, and must not look like a lab, supplier, school, insurer or association.
+GENERIC = ("health_care", "outpatient_care_facility", "doctors_office", "hospital", "animal_or_pet_service",
+           "pet_groomer", "pet_store", "pet_sitting", "pet_boarding")
+VET_NAME = r"veterinar|animal (hospital|clinic|medical|care)|vet clinic|pet hospital|\bvets?\b"
+DENTAL_NAME = r"dental|dentist|dentistry|orthodon|periodon|endodon|oral surg|prosthodon"
+NOT_A_CLINIC = r"\blabs?\b|laborator|suppl(y|ies)|school|academy|college|universit|insurance|association|software|marketing|consult|products|manufactur|institute|society|foundation|assisting|education|studio"
 # Rough state bounding boxes keep the S3 scan small; the exact filter is the address region.
 BBOX = {"IL": (-91.6, 36.9, -87.4, 42.6)}
 
@@ -38,6 +47,7 @@ def fetch(region: Region, force: bool = False) -> pl.DataFrame:
         return pl.read_parquet(cache)
     xmin, ymin, xmax, ymax = BBOX[region.state]
     cats = ",".join(f"'{c}'" for c in INDUSTRY)
+    generic = ",".join(f"'{c}'" for c in GENERIC)
     con = duckdb.connect()
     con.execute("install httpfs; load httpfs; install spatial; load spatial; set s3_region='us-west-2';")
     src = f"read_parquet('s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*', hive_partitioning=1)"
@@ -46,11 +56,14 @@ def fetch(region: Region, force: bool = False) -> pl.DataFrame:
         select id, names['primary'] as name, taxonomy['primary'] as category, websites[1] as website,
                phones[1] as phone, addresses[1]['freeform'] as address, addresses[1]['locality'] as city,
                addresses[1]['postcode'] as zip, ST_Y(geometry) as lat, ST_X(geometry) as lon, confidence,
-               brand['names']['primary'] as brand
+               brand['names']['primary'] as brand, operating_status
         from {src}
         where bbox['xmin'] between {xmin} and {xmax} and bbox['ymin'] between {ymin} and {ymax}
-          and addresses[1]['region'] = '{region.state}' and taxonomy['primary'] in ({cats})
-          and coalesce(operating_status, 'open') != 'closed'
+          and addresses[1]['region'] = '{region.state}'
+          and (taxonomy['primary'] in ({cats})
+               or (taxonomy['primary'] in ({generic}) and regexp_matches(names['primary'], '{VET_NAME}|{DENTAL_NAME}', 'i')
+                   and not regexp_matches(names['primary'], '{NOT_A_CLINIC}', 'i')))
+          and coalesce(operating_status, 'open') not in ('permanently_closed', 'temporarily_closed', 'closed')
     """).pl()
     df.write_parquet(cache)
     return df
@@ -59,13 +72,13 @@ def fetch(region: Region, force: bool = False) -> pl.DataFrame:
 def rows(region: Region, force: bool = False) -> list[dict]:
     out = []
     for r in fetch(region, force).iter_rows(named=True):
-        industry = INDUSTRY[r["category"]]
+        industry = INDUSTRY.get(r["category"]) or ("veterinarian" if re.search(VET_NAME, r["name"] or "", re.I) else "dentist")
         out.append({
             "id": f"{industry}:{r['id']}", "industry": industry, "name": _clean(r["name"]),
             "address": _clean(r["address"]), "city": _clean(r["city"]), "state": region.state,
             "zip": _clean(r["zip"])[:5], "phone": _clean(r["phone"]), "profit_status": "unknown",
             "size": None, "size_unit": None, "rating": None, "chain": _clean(r["brand"]), "chain_size": None,
             "owners": [], "source": "Overture Maps Places", "source_id": r["id"],
-            "website": _clean(r["website"]), "lat": r["lat"], "lon": r["lon"],
+            "website": _clean(r["website"]), "lat": r["lat"], "lon": r["lon"], "place_confidence": r["confidence"], "ownership_known": False, "change_note": "",
         })
     return out
