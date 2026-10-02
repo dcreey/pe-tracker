@@ -27,6 +27,6 @@ Adding an industry = a loader in `pipeline/cms.py` (or a new source module) that
 
 Cloud resources (GCS buckets, Cloud Run, service accounts) are Terraform in `infra/terraform`; see [docs/infrastructure.md](docs/infrastructure.md).
 
-Full IL scrape: 3,738 sites; 2,973 loaded live, 58 via the Internet Archive, 545 failed (mostly dead domains) and 162 blocked by robots.txt (not fetched). Of the 3,031 loaded: privacy page found on 58%, terms on 36%, about on 82%. Most misses are sites with no such link at all; 337 look JavaScript-rendered and would need a headless browser. Copyright lines often name the website vendor, not the owner.
+Full IL scrape: 3,738 sites; 2,973 loaded live, 58 via the Internet Archive, 545 failed (mostly dead domains) and 162 blocked by robots.txt (not fetched). Of the 3,031 loaded: privacy page found on 62%, terms on 39%, about on 84% (up from 58/36/82 after re-fetching 320 JavaScript-rendered sites in a headless browser, `scrape --render`). Most remaining misses are sites with no such link at all. Copyright lines often name the website vendor, not the owner.
 
 Nursing-home owners come from CMS with role, ownership % (when CMS gives one) and start date; only organizations are kept, not individuals.

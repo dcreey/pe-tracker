@@ -258,8 +258,11 @@ class _Browser:
             return None
 
     def close(self):
-        self._browser.close()
-        self._pw.stop()
+        try:  # must run on the owning thread; at process exit Chromium dies with us anyway
+            self._browser.close()
+            self._pw.stop()
+        except Exception:
+            pass
 
 
 def render_thin(workers: int = 4) -> int:
