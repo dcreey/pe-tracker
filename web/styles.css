@@ -66,10 +66,16 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .footer p { margin: 2px 0; }
 
 @media (max-width: 800px) {
-  .layout { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; }
-  .map-wrap { order: -1; }
-  .panel { border-right: 0; }
+  /* On a phone the page scrolls as one column (map, then filters and results, then the footer at the very
+     end) instead of a fixed-height app shell with the footer pinned under the content. */
+  html, body { height: auto; }
+  body { min-height: 100%; }
+  .layout { display: flex; flex-direction: column; flex: none; }
+  .map-wrap { order: -1; flex: none; height: 55vh; min-height: 320px; border-bottom: 1px solid var(--line); }
+  .panel { overflow: visible; border-right: 0; }
   .tagline { display: none; }
+  .legend { display: none; }  /* the status list under the map doubles as the legend */
+  .topbar { position: sticky; top: 0; z-index: 10; }
 }
 
 .owner-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(360px, 100%); overflow-y: auto; padding: 18px 16px; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -4px 0 14px rgba(0,0,0,.15); z-index: 5; }
@@ -109,3 +115,29 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .card dd a { color: var(--accent); }
 
 #industries select, #industry-select { width: 100%; padding: 9px 11px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+
+.topbar-right { display: flex; align-items: center; gap: 14px; }
+.about-btn { font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
+.about-btn:hover, .about-btn:focus-visible { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+.about { width: min(780px, calc(100vw - 20px)); max-height: 92vh; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); overflow: hidden; }
+.about::backdrop { background: rgba(0,0,0,.45); }
+.about-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+.about-head h2 { margin: 0; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.about-head .close { position: static; border: 0; background: none; font-size: 26px; line-height: 1; color: var(--muted); cursor: pointer; }
+.about-scroll { overflow-y: auto; max-height: calc(92vh - 58px); padding: 6px 18px 22px; }
+.about h3 { margin: 22px 0 6px; font-size: 15px; }
+.about h4 { margin: 14px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.about p, .about li { font-size: 14px; line-height: 1.55; }
+.about ul, .about ol { padding-left: 20px; margin: 6px 0; }
+.about .lede { font-size: 15px; }
+.about-toc { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 0; padding: 0; list-style: none; }
+.about-toc a { color: var(--accent); font-size: 13px; text-decoration: none; }
+.about-toc a:hover { text-decoration: underline; }
+.about table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+.about th, .about td { text-align: left; vertical-align: top; padding: 7px 8px; border-top: 1px solid var(--line); }
+.about th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; border-top: 0; }
+.about .tablewrap { overflow-x: auto; }
+.about .callout { border-left: 3px solid var(--possible_pe); background: var(--bg); padding: 8px 12px; border-radius: 4px; margin: 10px 0; }
+.about code { font-size: 12.5px; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+.about .dot { margin-right: 6px; vertical-align: -1px; }

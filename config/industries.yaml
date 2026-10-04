@@ -7,8 +7,8 @@ industries:
     group: Long-term care
     status: active
     color: "#c2410c"
-    source: CMS Provider Data (Provider Information + Ownership, with chain affiliation)
-    ownership_signal: federal ownership disclosures (owner names, chain)
+    source: CMS Provider Information and Ownership, plus Medicare PECOS owner records
+    ownership_signal: federal ownership disclosures (owners, percentages, chain) and owners' self-reported type
   dialysis:
     label: Dialysis centers
     group: Kidney care
@@ -21,29 +21,29 @@ industries:
     group: Home & hospice care
     status: active
     color: "#0f766e"
-    source: CMS Hospice General Information
-    ownership_signal: profit status only (owner files not yet joined)
+    source: CMS Hospice General Information plus Medicare PECOS owner records
+    ownership_signal: federal owner records (owners, percentages, self-reported type)
   home_health:
     label: Home health agencies
     group: Home & hospice care
     status: active
     color: "#0369a1"
-    source: CMS Home Health Care Agencies
-    ownership_signal: profit status only (owner files not yet joined)
+    source: CMS Home Health Care Agencies plus Medicare PECOS owner records
+    ownership_signal: federal owner records (owners, percentages, self-reported type)
   dentist:
     label: Dentists
     group: Dental & vet
     status: active
     color: "#be185d"
-    source: Overture Maps Places + website scrape (pilot sample) matched against known dental chains
-    ownership_signal: practice website footer/legal pages, brand name
+    source: Overture Maps Places, the NPI registry, and the practices' own websites
+    ownership_signal: website legal pages, shared websites, and NPI-registry parents and mailing addresses
   veterinarian:
     label: Veterinarians
     group: Dental & vet
     status: active
     color: "#4d7c0f"
-    source: Overture Maps Places + website scrape (pilot sample) matched against known vet chains
-    ownership_signal: practice website footer/legal pages, brand name
+    source: Overture Maps Places and the practices' own websites
+    ownership_signal: website legal pages, shared websites, and named companies
   physician_specialty:
     label: Physician specialties
     group: Physician practices

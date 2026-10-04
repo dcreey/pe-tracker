@@ -40,6 +40,7 @@ async function main() {
   initMap();
   $("q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); update(); });
   $("card-close").addEventListener("click", () => $("card").close());
+  initAbout();
   $("owner-close").addEventListener("click", () => { $("owner").hidden = true; });
 }
 
@@ -267,6 +268,37 @@ function openOwner(e) {
   $("owner-body").querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openCard(state.byId.get(b.dataset.id), true)));
   $("owner").hidden = false;
   $("owner").scrollTop = 0;
+}
+
+// Plain-language status definitions for the "About this data" dialog (the labels and colors come from the data).
+const STATUS_DEFS = {
+  pe: "A person has reviewed the evidence and confirmed a private-equity sponsor. (None yet.)",
+  possible_pe: "Evidence points to private equity but has not been reviewed: a known or reported sponsor from our research list, or an owner that tells CMS it is a private equity company.",
+  possible_parent: "A lead that the practice belongs to a chain or has an outside owner: it shares a website with other locations, its own legal pages name another company, or the national provider registry shows a parent or out-of-state office. Check the evidence line.",
+  corporate: "Part of a known multi-location chain or operator, with no private-equity sponsor established.",
+  independent: "No chain, parent or outside owner found. For dentists and vets this is low confidence (absence of evidence, not proof).",
+  nonprofit: "Listed by CMS as a nonprofit or government operator.",
+  unknown: "We could not read enough to judge (no website, a site that blocks or won't load, or no registry record).",
+};
+
+function initAbout() {
+  const m = state.meta;
+  const fmt = (n) => n.toLocaleString();
+  $("about-industries").querySelector("tbody").innerHTML = m.industries.filter((i) => i.status === "active").map((i) => `
+    <tr><td>${esc(i.label)}</td><td>${fmt(i.total)}</td><td>${esc(i.source)}</td><td>${esc(i.ownership_signal ?? "")}</td></tr>`).join("") +
+    m.industries.filter((i) => i.status !== "active").map((i) => `<tr><td>${esc(i.label)}</td><td>—</td><td colspan="2">Planned: ${esc(i.source)}</td></tr>`).join("");
+  $("about-statuses").querySelector("tbody").innerHTML = m.statuses.map((s) => `
+    <tr><td><i class="dot" style="background:${STATUS_COLORS[s.id]}"></i>${esc(s.label)}</td><td>${esc(STATUS_DEFS[s.id] ?? "")}</td></tr>`).join("");
+  const removed = Object.values(m.excluded ?? {}).reduce((a, b) => a + b, 0);
+  $("about-fresh-note").textContent = `This build is dated ${m.built} and covers ${m.regions.map((r) => r.name).join(" and ")}. ${removed ? `${fmt(removed)} listings were removed as not being clinics. ` : ""}`
+    + `${m.unplaced} facilit${m.unplaced === 1 ? "y" : "ies"} could not be placed on the map. The data is rebuilt by hand from the sources above, not live.`;
+  $("about-btn").addEventListener("click", () => { $("about").showModal(); $("about-body").scrollTop = 0; });
+  $("about-close").addEventListener("click", () => $("about").close());
+  $("about").addEventListener("click", (e) => { if (e.target === $("about")) $("about").close(); });  // click the backdrop
+  $("about-body").addEventListener("click", (e) => {  // in-dialog table of contents
+    const a = e.target.closest('a[href^="#about-"]');
+    if (a) { e.preventDefault(); $(a.getAttribute("href").slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  });
 }
 
 const geojson = (rows) => ({

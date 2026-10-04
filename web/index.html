@@ -15,7 +15,10 @@
       <span class="brand-name">PE Tracker</span>
       <span class="brand-area" id="area-name"></span>
     </div>
-    <p class="tagline">Who really owns your local care providers?</p>
+    <div class="topbar-right">
+      <p class="tagline">Who really owns your local care providers?</p>
+      <button type="button" class="about-btn" id="about-btn">About this data</button>
+    </div>
   </header>
 
   <main class="layout">
@@ -50,6 +53,92 @@
       </aside>
     </section>
   </main>
+
+
+  <dialog id="about" class="about" aria-labelledby="about-title">
+    <div class="about-head">
+      <h2 id="about-title">About this data</h2>
+      <button type="button" class="close" id="about-close" aria-label="Close">×</button>
+    </div>
+    <div class="about-scroll" id="about-body">
+      <p class="lede">PE Tracker shows who appears to own the dental practices, veterinary clinics, nursing homes, dialysis centers, hospices and home health agencies near you: independent, part of a chain, or linked to private equity. It is built only from public records and public web pages. <b>It is a research tool, not a verdict on any business.</b></p>
+      <ul class="about-toc">
+        <li><a href="#about-sources">Where the data comes from</a></li>
+        <li><a href="#about-collect">How we collect it</a></li>
+        <li><a href="#about-decide">How we decide ownership</a></li>
+        <li><a href="#about-choices">Choices we made</a></li>
+        <li><a href="#about-limits">What it can't tell you</a></li>
+        <li><a href="#about-fresh">Freshness and corrections</a></li>
+      </ul>
+
+      <h3 id="about-sources">Where the data comes from</h3>
+      <p>Every number on the site traces to one of these. Nothing is purchased and nothing is crowd-sourced.</p>
+      <div class="tablewrap"><table id="about-industries"><thead><tr><th>Industry</th><th>Facilities</th><th>Where the list comes from</th><th>Ownership evidence</th></tr></thead><tbody></tbody></table></div>
+      <h4>Sources in detail</h4>
+      <ul>
+        <li><b>CMS Provider Data</b> (Medicare): the official lists of nursing homes (with the federal ownership disclosures and chain affiliation), dialysis facilities, hospices and home health agencies. Public domain.</li>
+        <li><b>CMS PECOS "All Owners" files</b> (Medicare enrollment): who owns each nursing home, hospice and home health agency, with ownership percentage, role and start date. Owners also tell CMS what <i>they</i> are, for example "private equity company", "investment firm" or "REIT". Those labels are self-reported and we show them as such. Individuals are left out; only organizations are listed.</li>
+        <li><b>Overture Maps Foundation "Places"</b>: the list of dentists and veterinary clinics (there is no complete public registry of vet clinics). Open data, but its categories are noisy, so we filter it (see below).</li>
+        <li><b>NPPES, the national provider (NPI) registry</b>: for dentists only. It gives the practice's legal name, parent organization, mailing address and the person who signed the enrollment. Veterinarians are not in it in any useful way.</li>
+        <li><b>The practices' own websites</b>: home, privacy, terms and about pages. Privacy and terms pages are where legal owners are often named.</li>
+        <li><b>The Internet Archive (Wayback Machine)</b>: used when a site no longer loads.</li>
+        <li><b>U.S. Census Bureau</b>: free geocoder and ZIP-area centers for map pins.</li>
+        <li><b>Our own curated list of known chains and sponsors</b>, researched from trade press and public filings, with the source recorded. Every entry is marked unreviewed until a person confirms it.</li>
+      </ul>
+
+      <h3 id="about-collect">How we collect it</h3>
+      <ol>
+        <li><b>Fetch</b> the facility lists for each state and merge them into one format.</li>
+        <li><b>Place</b> each on the map by address; if an address can't be matched, by ZIP-area center (the card says so).</li>
+        <li><b>Clean</b>: drop closed places and listings that are not clinics (puppy sellers, dental labs, groomers and similar; the reason for each is recorded).</li>
+        <li><b>Read websites</b> of dentists and vets: the home page, plus up to two privacy, terms and about pages each. We honor robots.txt, identify ourselves, fetch one page at a time per site, and never evade bot protection. If a site won't load we try the Internet Archive, then a headless browser for sites that need JavaScript.</li>
+        <li><b>Join registries</b>: the NPI registry for dentists and the Medicare owner files for CMS facilities.</li>
+        <li><b>Classify</b> every facility, keeping the evidence sentence and a confidence level.</li>
+        <li><b>Publish</b> the static dataset you are looking at.</li>
+      </ol>
+
+      <h3 id="about-decide">How we decide who owns what</h3>
+      <p>Each facility gets one status. The strongest evidence wins, and the card always shows the reason in plain words.</p>
+      <div class="tablewrap"><table id="about-statuses"><thead><tr><th>Status</th><th>What it means</th></tr></thead><tbody></tbody></table></div>
+      <h4>Kinds of evidence we use</h4>
+      <ul>
+        <li><b>A known chain or sponsor:</b> the practice's name, its owners, or text on its legal pages matches our curated list.</li>
+        <li><b>Federal ownership filings:</b> owners and chain affiliation for nursing homes, hospices and home health agencies, including owners that call themselves private equity companies.</li>
+        <li><b>A shared website:</b> several locations at different street addresses using one website suggests a chain or group (vets: two or more locations; dentists: three or more, since independent dentists often run two offices). Website builders, booking platforms, social pages and parked domains are excluded.</li>
+        <li><b>A name on its legal pages:</b> a company that the practice's own terms or privacy policy says owns, operates or manages it, or that is the legal contact, even if we have never seen the name before. These are kept as leads and flagged "possible", not thrown away.</li>
+        <li><b>The NPI registry (dentists):</b> a named parent organization, a head office outside the state, a mailing address out of state, or the same signer for many practices. A dentist who signs as owner for a few offices is treated as a local group, not flagged.</li>
+        <li><b>Neighbors:</b> an unresolved place at the same phone number or street address as a flagged practice inherits that lead.</li>
+        <li><b>Parent and child companies:</b> an owner company is shown under a parent only when it shares the parent's brand name and at least half of its facilities are the parent's. The card then reads "owned through".</li>
+      </ul>
+
+      <h3 id="about-choices">Choices we made</h3>
+      <div class="callout"><b>Nothing is called "private equity-backed" until a person has reviewed it.</b> Names from our research list or from an owner's own self-description appear as <b>possible PE</b> with the source. An automated name guess never produces a PE label. Today, no entry has been reviewed, so none shows as plain PE-backed.</div>
+      <ul>
+        <li><b>"Independent" is the absence of evidence, not proof.</b> For dentists and vets it means we looked and found no chain, parent or outside owner, with a low-confidence note.</li>
+        <li><b>Leads are recall-biased.</b> We would rather show a possible owner you can check than hide one because it wasn't on our list. Expect some false leads; the evidence line says exactly what we saw.</li>
+        <li><b>People are not listed.</b> Owner lists show organizations only. The registry's "authorized official" is used only as a count of practices and a job title, never a name.</li>
+        <li><b>Self-reported labels stay labeled.</b> CMS owner flags ("private equity company", "investment firm"...) are the owner's own words. We use "private equity company" as a lead; "investment firm" is shown for information only because it also covers index funds.</li>
+        <li><b>Not-for-profit and government operators</b> are shown separately, not as "independent".</li>
+        <li><b>Listings that aren't clinics are removed, with reasons recorded.</b> Rules look at the name, the website's wording, the web address and Overture's secondary categories, and a clear clinic signal always wins. Places that look low-confidence in Overture are flagged on the card.</li>
+        <li><b>Facilities of the CMS-covered kinds are authoritative</b> and not filtered.</li>
+        <li><b>Ownership percentages and dates</b> appear only where CMS publishes them.</li>
+      </ul>
+
+      <h3 id="about-limits">What it can't tell you</h3>
+      <ul>
+        <li><b>Hidden structures.</b> Many dental and veterinary groups are deliberately structured so a local licensed professional owns the practice on paper while a management company runs it. Public records often do not show this, so the true share of private equity ownership is higher than what is flagged.</li>
+        <li><b>Websites we can't read.</b> Some practices have no website, the site is dead, blocks automated access, or only works with JavaScript. Roughly 60% of the sites we read had a findable privacy page and about a third a terms page. Practices we could not read are shown as "not yet checked" or low-confidence.</li>
+        <li><b>Veterinarians and the registry.</b> Without a registry for vet clinics, vets rely on websites, shared domains and named companies, so they are less certain than dentists and CMS facilities.</li>
+        <li><b>Chain research is uneven.</b> Our known-chain list started in Illinois and has not yet been researched state by state.</li>
+        <li><b>Sponsors change.</b> Funds sell and merge. A sponsor name is a lead dated when we looked.</li>
+        <li><b>Source errors.</b> Overture and CMS contain mistakes, duplicates and stale entries. We catch some; not all.</li>
+      </ul>
+
+      <h3 id="about-fresh">Freshness and corrections</h3>
+      <p id="about-fresh-note"></p>
+      <p>Not legal, financial or medical advice. A flag is a reason to look closer, never a claim of wrongdoing. If a flag looks wrong or a chain is missing, the rules and lists that produced it are plain text files in the project (<code>config/pe_firms.yaml</code>, <code>config/relevance.yaml</code>, <code>config/web_platforms.yaml</code>), so a correction changes every place it touches.</p>
+    </div>
+  </dialog>
 
   <dialog id="card" class="card" aria-labelledby="card-title">
     <button type="button" class="close" id="card-close" aria-label="Close">×</button>
