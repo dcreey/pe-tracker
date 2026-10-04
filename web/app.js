@@ -277,12 +277,15 @@ const geojson = (rows) => ({
 });
 
 function initMap() {
-  // Start on the loaded states: one state uses its configured view, several fit their combined extent.
+  // One state uses its configured view; several fit the extent of the loaded facilities.
   const regions = state.meta.regions;
-  const lons = regions.map((r) => r.view[0]), lats = regions.map((r) => r.view[1]);
-  const center = [lons.reduce((a, b) => a + b) / lons.length, lats.reduce((a, b) => a + b) / lats.length];
-  const zoom = regions.length === 1 ? regions[0].view[2] : Math.max(4.2, 6.2 - 1.0 * (Math.max(...lons) - Math.min(...lons)) / 3);
+  const [lon, lat, zoom] = regions[0].view;
+  const center = [lon, lat];
   const map = new maplibregl.Map({ container: "map", style: STYLE, center, zoom });
+  if (regions.length > 1 && state.rows.length) {
+    const lons = state.rows.map((r) => r.lon), lats = state.rows.map((r) => r.lat);
+    map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 30, animate: false });
+  }
   state.map = map;
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
   map.on("load", () => {
