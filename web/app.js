@@ -1,6 +1,8 @@
-// PE Tracker — static front end. Reads data/meta.json and data/facilities.json (the whole
-// region, a few thousand rows) and filters in the browser: industry chips, ownership status,
-// free-text search. The map and the list always show the same filtered set.
+// PE Tracker — static front end. Data is split by area, like healthcare-map:
+//   data/overview.json   one entry per 3-digit ZIP prefix with counts; draws the zoomed-out map
+//   data/z3/{zip3}.json  the full facility rows for one ZIP prefix, fetched only for the area on screen
+//   data/owners.json     owners and chains, fetched the first time one is needed
+// Zoomed out the map shows one circle per ZIP area; zoomed in it shows facilities. Filters apply to both.
 "use strict";
 
 const STATUS_COLORS = {
@@ -14,26 +16,24 @@ const STATUS_HELP = {
 };
 const STATUS_ORDER = ["pe", "possible_pe", "possible_parent", "corporate", "independent", "nonprofit", "unknown"];
 const LIST_LIMIT = 60;
-const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
+const DETAIL_ZOOM = 8;  // below this: ZIP-area circles from overview.json; at or above: facilities from the area files
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), states: new Set(), showClosed: false, selected: null, owner: null, aboutOpen: false, lastHash: "", zips: {}, zip: "", dist: 0, zipCenter: null, ready: false, initial: null, q: "", map: null, mapReady: false, byId: new Map() };
+const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), states: new Set(), showClosed: false, selected: null, owner: null, aboutOpen: false, lastHash: "", zips: {}, zip: "", dist: 0, zipCenter: null, ready: false, initial: null, q: "", map: null, mapReady: false, byId: new Map(),
+  overview: {}, shards: new Map(), loading: new Set(), ownersPromise: null, selectedZ3: "", ownerHits: [] };
 
 async function main() {
   state.initial = urlParams();  // the link as opened; the URL is not rewritten until the map is ready
-  const [meta, rows, owners, zips] = await Promise.all([
+  const [meta, overview, zips] = await Promise.all([
     fetch("data/meta.json").then((r) => r.json()),
-    fetch("data/facilities.json").then((r) => r.json()),
-    fetch("data/owners.json").then((r) => r.json()),
+    fetch("data/overview.json").then((r) => r.json()),
     fetch("data/zips.json").then((r) => r.json()).catch(() => ({})),
   ]);
   state.zips = zips;
   state.meta = meta;
-  state.owners = owners;
-  state.rows = rows;
-  rows.forEach((r) => state.byId.set(r.id, r));
+  state.overview = overview;
   state.industries.add(defaultIndustry(meta));
   meta.statuses.forEach((s) => state.statuses.add(s.id));
   meta.regions.forEach((r) => state.states.add(r.state));
@@ -44,9 +44,9 @@ async function main() {
   $("zip").addEventListener("input", (e) => { setZip(e.target.value, $("zip-dist").value, true); update(); });
   $("zip-dist").addEventListener("change", (e) => { setZip($("zip").value, e.target.value, true); update(); });
   $("show-closed").addEventListener("change", (e) => { state.showClosed = e.target.checked; update(); });
-  $("q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); update(); });
+  $("q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); update(); if (state.q.length >= 3) ensureOwners().then(update); });
   $("card-close").addEventListener("click", closeCard);
-  $("card").addEventListener("close", () => { state.selected = null; writeHash(); });
+  $("card").addEventListener("close", () => { state.selected = null; state.selectedZ3 = ""; writeHash(); });
   initAbout();
   $("owner-close").addEventListener("click", () => { $("owner").hidden = true; state.owner = null; writeHash(); });
 }
@@ -134,57 +134,153 @@ function setZip(zip, dist, flyTo) {
   if (state.zip.length === 5 && !state.zipCenter) note.textContent = "That ZIP is outside the loaded states, so only exact matches are shown.";
   else if (state.zip && state.zip.length < 5) note.textContent = `Showing every ZIP that starts with ${state.zip}.`;
   else note.textContent = "";
-  if (flyTo && state.zipCenter && state.map) {
-    const z = state.dist ? ({ 5: 11.5, 10: 10.5, 25: 9.2, 50: 8.2 }[state.dist] ?? 10) : 12;
-    state.map.jumpTo({ center: [state.zipCenter[1], state.zipCenter[0]], zoom: z });
+  if (flyTo && state.zipCenter && state.map) state.map.jumpTo({ center: [state.zipCenter[1], state.zipCenter[0]], zoom: zipZoom() });
+  else if (flyTo && state.zip.length >= 3 && state.zip.length < 5 && state.map && state.overview[state.zip.slice(0, 3)]) {
+    // The first three digits name an area: go there, so its places load.
+    const v = viewFor(state.overview[state.zip.slice(0, 3)].b, 0.1);
+    state.map.jumpTo({ center: v.center, zoom: Math.max(v.zoom, DETAIL_ZOOM + 0.3) });
   }
 }
+const zipZoom = () => (state.dist ? ({ 5: 11.5, 10: 10.5, 25: 9.2, 50: 8.2 }[state.dist] ?? 10) : 12);
 
 function matchesText(r) {
   if (!state.q) return true;
-  const hay = `${r.name} ${r.city} ${r.zip} ${r.parent ?? ""} ${r.chain} ${r.owners.join(" ")}`.toLowerCase();
+  const hay = `${r.name} ${r.city} ${r.zip} ${r.parent ?? ""} ${r.chain} ${r.owners.map((o) => o.n).join(" ")}`.toLowerCase();
   return state.q.split(/\s+/).every((t) => hay.includes(t));
 }
 
+const detailMode = () => !!state.map && state.map.getZoom() >= DETAIL_ZOOM;
+const FLAGGED = new Set(["pe", "possible_pe", "possible_parent"]);
+
+function inView(r) {
+  const b = state.map?.getBounds();
+  return !b || (r.lon >= b.getWest() && r.lon <= b.getEast() && r.lat >= b.getSouth() && r.lat <= b.getNorth());
+}
+
 function update() {
-  // Status counts reflect the industry + text filters but not the status filter itself.
-  const base = state.rows.filter((r) => state.industries.has(r.industry) && state.states.has(r.state) && (state.showClosed || !r.closure_note) && matchesZip(r) && matchesText(r));
-  const counts = {};
-  base.forEach((r) => { counts[r.status] = (counts[r.status] ?? 0) + 1; });
-  const shown = base.filter((r) => state.statuses.has(r.status));
+  const detail = detailMode();
+  let counts = {}, shown = [], base = [], hidden = 0, areas = [];
+  if (detail) {
+    // Detail: the loaded facilities in view. Status counts ignore the status filter itself.
+    const passes = (r) => state.industries.has(r.industry) && state.states.has(r.state) && matchesZip(r) && matchesText(r) && inView(r);
+    base = state.rows.filter((r) => passes(r) && (state.showClosed || !r.closure_note));
+    hidden = state.showClosed ? 0 : state.rows.filter((r) => passes(r) && r.closure_note).length;
+    base.forEach((r) => { counts[r.status] = (counts[r.status] ?? 0) + 1; });
+    shown = base.filter((r) => state.statuses.has(r.status));
+  } else {
+    // Overview: counts per ZIP area from overview.json (search and ZIP filters apply once zoomed in).
+    for (const [z3, o] of Object.entries(state.overview)) {
+      let total = 0, flagged = 0;
+      for (const [industry, status, closed, st, n] of o.n) {
+        if (!state.industries.has(industry) || !state.states.has(st)) continue;
+        if (closed && !state.showClosed) { hidden += n; continue; }
+        counts[status] = (counts[status] ?? 0) + n;
+        if (state.statuses.has(status)) { total += n; if (FLAGGED.has(status)) flagged += n; }
+      }
+      if (total) areas.push({ z3, lat: o.lat, lon: o.lon, n: total, share: flagged / total, b: o.b });
+    }
+  }
   renderStatuses(counts);
-  renderSummary(base, counts, shown);
-  renderList(shown);
-  updateMap(shown);
+  renderSummary(detail, counts, shown, base, hidden, areas);
+  renderList(detail, shown);
+  updateMap(detail, shown, areas);
   writeHash();
 }
 
-function renderSummary(base, counts, shown) {
-  const hidden = state.showClosed ? 0 : state.rows.filter((r) => r.closure_note && state.industries.has(r.industry) && state.states.has(r.state) && matchesZip(r) && matchesText(r)).length;
-  const total = base.length || 1;
+function renderSummary(detail, counts, shown, base, hidden, areas) {
+  const sum = Object.values(counts).reduce((a, b) => a + b, 0);
+  const total = sum || 1;
   const bar = state.meta.statuses.filter((s) => counts[s.id])
     .map((s) => `<i style="width:${(counts[s.id] / total) * 100}%;background:${STATUS_COLORS[s.id]}" title="${esc(s.label)}: ${counts[s.id]}"></i>`).join("");
-  const pe = (counts.pe ?? 0) + (counts.possible_pe ?? 0);
-  $("summary").innerHTML = base.length
-    ? `<b>${shown.length}</b> of ${base.length} facilities shown · <b>${pe}</b> flagged as PE or possible PE (${Math.round((pe / total) * 100)}%)<div class="bar">${bar}</div>${hidden ? `<div>${hidden} possibly closed hidden</div>` : ""}`
-    : "No facilities match these filters.";
+  const flagged = (counts.pe ?? 0) + (counts.possible_pe ?? 0);
+  const loading = state.loading.size ? " · loading…" : "";
+  const closed = hidden ? `<div>${hidden.toLocaleString()} possibly closed hidden</div>` : "";
+  if (!sum) { $("summary").textContent = detail ? `No facilities in view match these filters${loading}.` : "No facilities match these filters."; return; }
+  $("summary").innerHTML = detail
+    ? `<b>${shown.length.toLocaleString()}</b> of ${base.length.toLocaleString()} facilities in view · <b>${flagged}</b> flagged as PE or possible PE (${Math.round((flagged / total) * 100)}%)${loading}<div class="bar">${bar}</div>${closed}`
+    : `<b>${areas.reduce((a, r) => a + r.n, 0).toLocaleString()}</b> facilities in ${areas.length} ZIP areas · <b>${flagged}</b> flagged as PE or possible PE (${Math.round((flagged / total) * 100)}%)<div class="bar">${bar}</div>${closed}<div>Each circle is a ZIP area (redder = more flagged). Zoom in or click one to see places.</div>`;
 }
 
-function renderList(shown) {
+function renderList(detail, shown) {
+  const owners = ownerSearchHtml();
+  if (!detail) {
+    $("results").innerHTML = owners || `<li class="more">Zoom in on the map, click a circle, or enter a ZIP code to list individual places.</li>`;
+    bindOwnerHits();
+    return;
+  }
   // PE first, then possible PE, then by name, so the interesting rows are at the top.
   const sorted = [...shown].sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
-  $("results").innerHTML = sorted.slice(0, LIST_LIMIT).map((r) => `
-    <li><button type="button" data-id="${esc(r.id)}">
+  $("results").innerHTML = owners + sorted.slice(0, LIST_LIMIT).map((r) => `
+    <li><button type="button" data-id="${esc(r.id)}" data-z3="${esc(r.z3)}">
       <div class="r-name">${esc(r.name)}</div>
       <div class="r-sub">${esc(industryLabel(r.industry))} · ${esc(r.city)}${r.parent ? ` · ${esc(r.parent)}` : ""}</div>
       <div class="r-tag"><i class="dot" style="background:${STATUS_COLORS[r.status]}"></i>${esc(statusLabel(r.status))}</div>
     </button></li>`).join("") +
-    (sorted.length > LIST_LIMIT ? `<li class="more">Showing the first ${LIST_LIMIT}. Use the filters or search to narrow.</li>` : "");
-  $("results").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => openCard(state.byId.get(b.dataset.id), true)));
+    (sorted.length > LIST_LIMIT ? `<li class="more">Showing the first ${LIST_LIMIT} in view. Zoom in or use the filters to narrow.</li>` : "");
+  $("results").querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openFacility(b.dataset.id, b.dataset.z3, true)));
+  bindOwnerHits();
+}
+
+// Owners and chains whose name matches the search (the search box finds owners everywhere, even off-screen).
+function ownerSearchHtml() {
+  if (state.q.length < 3 || !state.owners || !Object.keys(state.owners).length) return "";
+  const toks = state.q.split(/\s+/);
+  const hits = Object.entries(state.owners).filter(([, o]) => toks.every((t) => o.name.toLowerCase().includes(t)))
+    .sort((a, b) => b[1].total - a[1].total).slice(0, 8);
+  if (!hits.length) return "";
+  return `<li class="more"><b>Owners and chains matching “${esc(state.q)}”</b></li>` + hits.map(([e, o]) => `
+    <li><button type="button" data-owner="${esc(e)}"><div class="r-name">${esc(o.name)}</div>
+      <div class="r-sub">${o.total} ${o.total === 1 ? "facility" : "facilities"} · ${Object.entries(o.industries).map(([i, n]) => `${esc(industryLabel(i))} ${n}`).join(", ")}</div></button></li>`).join("");
+}
+const bindOwnerHits = () => $("results").querySelectorAll("button[data-owner]").forEach((b) => b.addEventListener("click", () => openOwner(b.dataset.owner)));
+
+// ---- loading by area ----
+async function loadShards(zs) {
+  const todo = zs.filter((z) => !state.shards.has(z) && !state.loading.has(z));
+  todo.forEach((z) => state.loading.add(z));
+  await Promise.all(todo.map(async (z) => {
+    let rows = [];
+    try { rows = await fetch(`data/z3/${z}.json`).then((r) => r.json()); } catch { /* an area that fails to load just stays empty */ }
+    state.shards.set(z, rows);
+    rows.forEach((r) => state.byId.set(r.id, r));
+    state.loading.delete(z);
+  }));
+  state.rows = [...state.shards.values()].flat();
+}
+
+function zip3sInView() {  // areas whose bounds touch the screen (with a margin)
+  const b = state.map.getBounds(), padX = (b.getEast() - b.getWest()) * 0.1, padY = (b.getNorth() - b.getSouth()) * 0.1;
+  const [w, s, e, n] = [b.getWest() - padX, b.getSouth() - padY, b.getEast() + padX, b.getNorth() + padY];
+  return Object.entries(state.overview).filter(([, o]) => o.b[0] <= e && o.b[2] >= w && o.b[1] <= n && o.b[3] >= s).map(([z]) => z);
+}
+
+let refreshToken = 0;
+async function refreshArea() {  // called when the map stops moving
+  if (!state.map) return;
+  const token = ++refreshToken;
+  if (detailMode()) {
+    const need = zip3sInView().filter((z) => !state.shards.has(z));
+    if (need.length) { update(); await loadShards(need); }  // show "loading…" at once
+    if (token !== refreshToken) return;  // the map moved again meanwhile
+  }
+  update();
+}
+
+const ensureOwners = () => (state.ownersPromise ??= fetch("data/owners.json").then((r) => r.json()).then((o) => { state.owners = o; return o; }));
+
+// Open a facility by id: fetch its area file and the owners first if they are not loaded yet.
+async function openFacility(id, z3, fly) {
+  if (!state.byId.has(id)) {
+    const guess = z3 || (id && Object.keys(state.overview).find((z) => state.shards.has(z)));
+    if (guess) await loadShards([guess]);
+  }
+  await ensureOwners();
+  const r = state.byId.get(id);
+  if (r) openCard(r, fly);
 }
 
 // Closing updates the URL directly (the dialog "close" event is only a backup, e.g. for the Esc key).
-function closeCard() { if ($("card").open) $("card").close(); state.selected = null; writeHash(); }
+function closeCard() { if ($("card").open) $("card").close(); state.selected = null; state.selectedZ3 = ""; writeHash(); }
 function closeAbout() { if ($("about").open) $("about").close(); state.aboutOpen = false; writeHash(); }
 
 function openCard(r, fly) {
@@ -210,6 +306,7 @@ function openCard(r, fly) {
     <dl>${dl}</dl>${ownersHtml(r)}`;
   $("card-body").querySelectorAll(".owner-link").forEach((b) => b.addEventListener("click", () => { closeCard(); openOwner(b.dataset.e); }));
   state.selected = r.id;
+  state.selectedZ3 = r.z3;
   if (!$("card").open) $("card").showModal();
   writeHash();
   if (fly && state.map) state.map.jumpTo({ center: [r.lon, r.lat], zoom: Math.max(state.map.getZoom(), 12) });
@@ -279,7 +376,8 @@ function ownersHtml(r) {
 
 const sponsorText = (sp) => (sp.reviewed ? `Backed by ${sp.name}` : `Reportedly backed by ${sp.name} (not yet reviewed)`);
 
-function openOwner(e) {
+async function openOwner(e) {
+  await ensureOwners();
   const ent = state.owners[e];
   if (!ent) return;
   const total = ent.total;
@@ -287,7 +385,8 @@ function openOwner(e) {
   const color = (id) => state.meta.industries.find((i) => i.id === id)?.color ?? "#64748b";
   const stat = state.meta.statuses.filter((s) => ent.statuses[s.id])
     .map((s) => `<div class="stat-row"><i class="dot" style="background:${STATUS_COLORS[s.id]}"></i>${esc(s.label)}<span class="count">${ent.statuses[s.id]}</span></div>`).join("");
-  const fac = ent.ids.map((id) => state.byId.get(id)).filter(Boolean)
+  // [id, name, industry, city, status, lat, lon, zip3]: enough to list and open each without loading its area first
+  const fac = (ent.facs ?? []).map(([id, name, industry, city, status, lat, lon, z3]) => ({ id, name, industry, city, status, lat, lon, z3 }))
     .sort((a, b) => a.industry.localeCompare(b.industry) || a.name.localeCompare(b.name));
   const children = (ent.children ?? []).map((c) => [c, state.owners[c]]).filter(([, v]) => v);
   const kids = children.length
@@ -309,9 +408,9 @@ function openOwner(e) {
     ${inds.map(([i, n]) => `<div class="ind-row"><span>${esc(industryLabel(i))}</span><b>${n}</b><span class="track"><i style="width:${(n / total) * 100}%;background:${color(i)}"></i></span></div>`).join("")}
     <h3>By ownership status</h3>${stat}
     <h3>Facilities</h3>
-    <ul class="fac-list">${fac.map((f) => `<li><button type="button" data-id="${esc(f.id)}"><i class="dot" style="background:${STATUS_COLORS[f.status]}"></i> ${esc(f.name)}<span class="sub"> ${esc(industryLabel(f.industry))} · ${esc(f.city)} · ${esc(statusLabel(f.status))}</span></button></li>`).join("")}</ul>`;
+    <ul class="fac-list">${fac.map((f) => `<li><button type="button" data-id="${esc(f.id)}" data-z3="${esc(f.z3)}"><i class="dot" style="background:${STATUS_COLORS[f.status]}"></i> ${esc(f.name)}<span class="sub"> ${esc(industryLabel(f.industry))} · ${esc(f.city)} · ${esc(statusLabel(f.status))}</span></button></li>`).join("")}</ul>`;
   $("owner-body").querySelectorAll(".owner-link").forEach((b) => b.addEventListener("click", () => openOwner(b.dataset.e)));
-  $("owner-body").querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openCard(state.byId.get(b.dataset.id), true)));
+  $("owner-body").querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openFacility(b.dataset.id, b.dataset.z3, true)));
   $("owner").hidden = false;
   $("owner").scrollTop = 0;
   state.owner = e;
@@ -352,39 +451,93 @@ function initAbout() {
 
 const geojson = (rows) => ({
   type: "FeatureCollection",
-  features: rows.map((r) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r.lon, r.lat] }, properties: { id: r.id, status: r.status } })),
+  features: rows.map((r) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r.lon, r.lat] }, properties: { id: r.id, z3: r.z3, status: r.status } })),
+});
+const areaGeojson = (areas) => ({
+  type: "FeatureCollection",
+  features: areas.map((a) => ({ type: "Feature", geometry: { type: "Point", coordinates: [a.lon, a.lat] },
+    properties: { z3: a.z3, n: a.n, share: a.share, w: a.b[0], s: a.b[1], e: a.b[2], nn: a.b[3] } })),
 });
 
+// Self-hosted base map: vector tiles in basemap/usa.pmtiles (read with HTTP range requests), fonts and icons in
+// basemap/assets. No third-party map service.
+function basemapStyle() {
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  if (!window.__pmtilesProtocol) {
+    window.__pmtilesProtocol = new pmtiles.Protocol();
+    maplibregl.addProtocol("pmtiles", window.__pmtilesProtocol.tile);
+  }
+  const base = new URL("basemap/", location.href).href;
+  return {
+    version: 8,
+    glyphs: base + "assets/fonts/{fontstack}/{range}.pbf",
+    sprite: base + `assets/sprites/v4/${dark ? "dark" : "light"}`,
+    sources: {
+      protomaps: {
+        type: "vector", url: `pmtiles://${base}usa.pmtiles`,
+        attribution: '<a href="https://protomaps.com">Protomaps</a> © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
+      },
+    },
+    layers: basemaps.layers("protomaps", basemaps.namedFlavor(dark ? "dark" : "light"), { lang: "en" }),
+  };
+}
+
+// Center and zoom that fit a [west, south, east, north] box in the map element (computed by hand: fitBounds is
+// unreliable before the first layout).
+function viewFor([w, s, e, n], pad = 0.25) {
+  const el = $("map"), wpx = el.clientWidth || 700, hpx = el.clientHeight || 600;
+  const zLon = Math.log2((wpx * 360) / (512 * Math.max(e - w, 0.01)));
+  const zLat = Math.log2((hpx * 180) / (512 * Math.max(n - s, 0.01) * 1.35));
+  return { center: [(w + e) / 2, (s + n) / 2], zoom: Math.min(zLon, zLat, 14) - pad };
+}
+
 function initMap() {
-  // One state uses its configured view; several fit the extent of the loaded facilities.
+  // One state uses its configured view; several fit all of them. A shared link's own view wins.
   const regions = state.meta.regions;
   const [lon, lat, zoom] = regions[0].view;
-  const center = [lon, lat];
-  const map = new maplibregl.Map({ container: "map", style: STYLE, center, zoom });
-  if (regions.length > 1 && state.rows.length) {
-    // Fit the loaded facilities in view (computed by hand: fitBounds is unreliable before the first layout).
-    const lons = state.rows.map((r) => r.lon), lats = state.rows.map((r) => r.lat);
-    const [w0, e0, s0, n0] = [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)];
-    const el = $("map"), wpx = el.clientWidth || 700, hpx = el.clientHeight || 600;
-    const zLon = Math.log2((wpx * 360) / (512 * (e0 - w0)));
-    const zLat = Math.log2((hpx * 180) / (512 * (n0 - s0) * 1.35));
-    map.jumpTo({ center: [(w0 + e0) / 2, (s0 + n0) / 2], zoom: Math.min(zLon, zLat) - 0.25 });
-  }
-  const fromUrl = parseMap(state.initial.get("map"));  // a shared link's own view always wins
+  const map = new maplibregl.Map({ container: "map", style: basemapStyle(), center: [lon, lat], zoom });
+  const fitAll = () => {
+    const bs = regions.map((r) => [r.bounds[0][1], r.bounds[0][0], r.bounds[1][1], r.bounds[1][0]]);
+    map.jumpTo(viewFor([Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))]));
+  };
+  if (regions.length > 1) fitAll();
+  const fromUrl = parseMap(state.initial.get("map"));
   if (fromUrl) map.jumpTo(fromUrl);
+  else if (state.zipCenter) map.jumpTo({ center: [state.zipCenter[1], state.zipCenter[0]], zoom: zipZoom() });  // a link with a ZIP but no map position
   state.map = map;
   let moveTimer;
-  map.on("moveend", () => { clearTimeout(moveTimer); moveTimer = setTimeout(writeHash, 250); });  // pan/zoom -> URL
+  map.on("dragstart", () => { state.moved = true; });
+  map.on("zoomstart", (e) => { if (e.originalEvent) state.moved = true; });
+  map.on("moveend", () => { clearTimeout(moveTimer); moveTimer = setTimeout(() => { refreshArea(); writeHash(); }, 200); });  // pan/zoom -> areas + URL
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
   // Reopen the facility card / owner panel / About dialog named in the link now; this does not wait for the basemap.
   applySelection(state.initial);
   state.ready = true;
   writeHash();
+  refreshArea();  // load the areas on screen when the link opens zoomed in
   map.on("load", () => {
+    // The element may not have had its final size when the first view was computed; refit once it has (a link's own view wins).
+    if (regions.length > 1 && !fromUrl && !state.zipCenter && !state.moved) fitAll();
+    map.addSource("areas", { type: "geojson", data: areaGeojson([]) });
     map.addSource("facilities", { type: "geojson", data: geojson([]) });
+    // Zoomed out: one circle per ZIP area, sized by how many facilities, redder when more are flagged.
+    map.addLayer({
+      id: "areas", type: "circle", source: "areas", maxzoom: DETAIL_ZOOM,
+      paint: {
+        "circle-color": ["interpolate", ["linear"], ["get", "share"], 0, "#64748b", 0.1, "#f59e0b", 0.35, "#dc2626"],
+        "circle-opacity": 0.82, "circle-radius": ["min", 38, ["+", 7, ["*", 2.4, ["sqrt", ["get", "n"]]]]],
+        "circle-stroke-color": "#fff", "circle-stroke-width": 1,
+      },
+    });
+    map.addLayer({
+      id: "area-counts", type: "symbol", source: "areas", maxzoom: DETAIL_ZOOM,
+      layout: { "text-field": ["to-string", ["get", "n"]], "text-font": ["Noto Sans Medium"], "text-size": 11, "text-allow-overlap": true },
+      paint: { "text-color": "#fff", "text-halo-color": "rgba(0,0,0,0.45)", "text-halo-width": 1 },
+    });
+    // Zoomed in: the facilities themselves.
     const color = ["match", ["get", "status"], ...Object.entries(STATUS_COLORS).flat(), "#a8a29e"];
     map.addLayer({
-      id: "facilities", type: "circle", source: "facilities",
+      id: "facilities", type: "circle", source: "facilities", minzoom: DETAIL_ZOOM,
       layout: { "circle-sort-key": ["match", ["get", "status"], "pe", 5, "possible_pe", 4, "possible_parent", 3, 1] },
       paint: {
         "circle-color": color, "circle-opacity": 0.85,
@@ -392,15 +545,26 @@ function initMap() {
         "circle-stroke-color": "#fff", "circle-stroke-width": 1,
       },
     });
-    map.on("click", "facilities", (e) => openCard(state.byId.get(e.features[0].properties.id), false));
-    map.on("mouseenter", "facilities", () => { map.getCanvas().style.cursor = "pointer"; });
-    map.on("mouseleave", "facilities", () => { map.getCanvas().style.cursor = ""; });
+    map.on("click", "facilities", (e) => openFacility(e.features[0].properties.id, e.features[0].properties.z3, false));
+    map.on("click", "areas", (e) => {  // zoom to the ZIP area
+      const f = e.features[0].properties;
+      const v = viewFor([f.w, f.s, f.e, f.nn], 0.1);
+      map.jumpTo({ center: v.center, zoom: Math.max(v.zoom, DETAIL_ZOOM + 0.3) });
+    });
+    for (const layer of ["facilities", "areas"]) {
+      map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
+    }
     state.mapReady = true;
     update();
   });
 }
 
-const updateMap = (shown) => { if (state.mapReady) state.map.getSource("facilities").setData(geojson(shown)); };
+function updateMap(detail, shown, areas) {
+  if (!state.mapReady) return;
+  state.map.getSource("facilities").setData(geojson(detail ? shown : []));
+  state.map.getSource("areas").setData(areaGeojson(detail ? [] : areas));
+}
 
 // ALL view state lives in the URL (as in healthcare-map): filters, search, the map position and zoom, the open
 // facility card, the open owner panel and the About dialog. A copied link reproduces the exact view. Parameters
@@ -425,7 +589,7 @@ function writeHash() {
     const c = state.map.getCenter();
     p.set("map", `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${state.map.getZoom().toFixed(1)}`);
   }
-  if (state.selected) p.set("f", state.selected);
+  if (state.selected) { p.set("f", state.selected); if (state.selectedZ3) p.set("fz", state.selectedZ3); }
   if (state.owner) p.set("o", state.owner);
   if (state.aboutOpen) p.set("about", "1");
   const hash = p.toString() ? `#${p}` : "";
@@ -459,10 +623,10 @@ function applySelection(p) {
   const view = parseMap(p.get("map"));
   if (view && state.map) state.map.jumpTo(view);
   const f = p.get("f");
-  if (f && state.byId.has(f)) { if (state.selected !== f || !$("card").open) openCard(state.byId.get(f), false); }
+  if (f) { if (state.selected !== f || !$("card").open) openFacility(f, p.get("fz"), false); }
   else if ($("card").open) closeCard();
   const o = p.get("o");
-  if (o && state.owners[o]) { if (state.owner !== o) openOwner(o); }
+  if (o) { if (state.owner !== o) openOwner(o); }
   else if (!$("owner").hidden) { $("owner").hidden = true; state.owner = null; }
   const wantAbout = p.get("about") === "1";
   if (wantAbout && !$("about").open) { $("about").showModal(); state.aboutOpen = true; }

@@ -1,6 +1,9 @@
 """Staged Parquet -> static JSON for the website (data/out/data/).
 
-  facilities.json  every facility; owners carry an entity slug `e` so the site can link them
+  overview.json    one entry per 3-digit ZIP prefix: its center, bounds and facility counts by industry /
+                   status / closed / state. The zoomed-out map is drawn from this alone.
+  z3/{zip3}.json   the full facility rows for one ZIP prefix, fetched only for the area on screen
+                   (owners carry an entity slug `e` so the site can link them)
   owners.json      one entry per owner/operator ("entity"): how many facilities it has in each
                    industry and ownership status, and which ones
   meta.json        industries (with counts), statuses, region view, build date
@@ -147,7 +150,27 @@ def run(region: Region | None = None) -> None:
             if o["e"] and o["e"] not in entities:
                 o["e"] = ""
 
-    (out / "facilities.json").write_text(json.dumps(rows, separators=(",", ":")))
+    # --- sharded by area (3-digit ZIP prefix), like healthcare-map ---
+    for r in rows:
+        r["z3"] = (r["zip"] or "")[:3] if len((r["zip"] or "")) >= 3 else "000"
+    for f in out.glob("z3/*.json"):  # stale shards from an earlier build
+        f.unlink()
+    (out / "facilities.json").unlink(missing_ok=True)
+    shards: dict[str, list[dict]] = {}
+    for r in rows:
+        shards.setdefault(r["z3"], []).append(r)
+    paths.ensure(out / "z3")
+    overview = {}
+    for z3, rs in shards.items():
+        (out / "z3" / f"{z3}.json").write_text(json.dumps(rs, separators=(",", ":")))
+        counts: dict[tuple, int] = {}
+        for r in rs:
+            k = (r["industry"], r["status"], 1 if r["closure_note"] else 0, r["state"])
+            counts[k] = counts.get(k, 0) + 1
+        la, lo = [r["lat"] for r in rs], [r["lon"] for r in rs]
+        overview[z3] = {"lat": round(sum(la) / len(la), 4), "lon": round(sum(lo) / len(lo), 4),
+                        "b": [min(lo), min(la), max(lo), max(la)], "n": [[*k, n] for k, n in sorted(counts.items())]}
+    (out / "overview.json").write_text(json.dumps(overview, separators=(",", ":")))
     # ZIP code centers for the ZIP filter: every ZIP whose center falls in (or just around) the loaded facilities,
     # so rural ZIPs with no clinic still resolve. [lat, lon] to 3 decimals (~100 m).
     lats, lons = [r["lat"] for r in rows], [r["lon"] for r in rows]
@@ -155,6 +178,11 @@ def run(region: Region | None = None) -> None:
     zips = {z: [round(la, 3), round(lo, 3)] for z, (la, lo) in zip_centroids().items()
             if min(lats) - pad <= la <= max(lats) + pad and min(lons) - pad <= lo <= max(lons) + pad}
     (out / "zips.json").write_text(json.dumps(zips, separators=(",", ":")))
+    by_id = {r["id"]: r for r in rows}  # owners carry mini facility rows so their panel needs no area files
+    for ent in entities.values():
+        ent["facs"] = [[i, by_id[i]["name"], by_id[i]["industry"], by_id[i]["city"], by_id[i]["status"],
+                        by_id[i]["lat"], by_id[i]["lon"], by_id[i]["z3"]] for i in ent["ids"] if i in by_id]
+        del ent["ids"]
     (out / "owners.json").write_text(json.dumps(entities, separators=(",", ":")))
 
     counts = {(i, s): n for i, s, n in df.group_by("industry", "status").len().iter_rows()}
@@ -167,9 +195,13 @@ def run(region: Region | None = None) -> None:
             entry["total"] = sum(entry["counts"].values())
         inds.append(entry)
     meta = {
-        "regions": [{"id": r.id, "name": r.name, "state": r.state, "view": list(r.view)} for r in regions],
+        "regions": [{"id": r.id, "name": r.name, "state": r.state, "view": list(r.view),
+                    "bounds": [[min(x["lat"] for x in rows if x["state"] == r.state), min(x["lon"] for x in rows if x["state"] == r.state)],
+                               [max(x["lat"] for x in rows if x["state"] == r.state), max(x["lon"] for x in rows if x["state"] == r.state)]]}
+                   for r in regions],
         "built": date.today().isoformat(), "industries": inds,
         "statuses": [{"id": s, "label": LABELS[s]} for s in STATUSES],
+        "bounds": [[min(lats), min(lons)], [max(lats), max(lons)]],  # (south, west), (north, east): sizes the self-hosted basemap
         "unplaced": df.height - placed.height,
         "possibly_closed": placed.filter(pl.col("closure_note") != "").height,
         "excluded": dict(pl.concat([pl.read_parquet(r.staged / "excluded.parquet") for r in regions if (r.staged / "excluded.parquet").exists()])

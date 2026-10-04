@@ -32,6 +32,7 @@ def trees() -> list[Tree]:
         Tree(paths.STAGED, f"gs://{b['staged']}", MIRROR),
         Tree(paths.RAW, f"gs://{b['raw']}", ["--exclude", "(nppes|ilsos)/.*"], pull=False),  # the 1.2 GB NPPES archive is re-downloadable
         Tree(paths.OUT / "data", f"gs://{b['site']}/data", [*MIRROR, "--cache-control", "public, max-age=3600"]),
+        Tree(paths.OUT / "_basemap", f"gs://{b['site']}/basemap", MIRROR, pull=False),
         # The web app lives at the site bucket root next to data/; not mirrored, or it would delete data/.
         Tree(paths.ROOT / "web", f"gs://{b['site']}", ["--cache-control", "no-cache"], pull=False),
     ]
