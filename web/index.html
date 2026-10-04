@@ -40,6 +40,7 @@
           <input id="q" type="search" placeholder="Search name, city, ZIP or owner" autocomplete="off">
         </label>
       </div>
+      <label class="check-closed"><input type="checkbox" id="show-closed"> Include places that may have closed</label>
       <div id="summary" class="summary" aria-live="polite"></div>
       <ol id="results" class="results"></ol>
     </section>
@@ -120,6 +121,7 @@
         <li><b>Self-reported labels stay labeled.</b> CMS owner flags ("private equity company", "investment firm"...) are the owner's own words. We use "private equity company" as a lead; "investment firm" is shown for information only because it also covers index funds.</li>
         <li><b>Not-for-profit and government operators</b> are shown separately, not as "independent".</li>
         <li><b>Listings that aren't clinics are removed, with reasons recorded.</b> Rules look at the name, the website's wording, the web address and Overture's secondary categories, and a clear clinic signal always wins. Places that look low-confidence in Overture are flagged on the card.</li>
+        <li><b>Places that may have closed are hidden by default.</b> There is no free, reliable database of closed businesses, so for dentists and vets we flag a place when its own website says it closed, its web domain no longer exists, or its website is a parked or blank page. Overture's own "permanently closed" status removes a place outright. A practice can simply change websites, so these are flags, not findings, and an active NPI-registry record (dentists) cancels a dead-website flag. Use the checkbox under the filters to include them.</li>
         <li><b>Facilities of the CMS-covered kinds are authoritative</b> and not filtered.</li>
         <li><b>Ownership percentages and dates</b> appear only where CMS publishes them.</li>
       </ul>

@@ -23,7 +23,7 @@ import polars as pl
 import yaml
 
 from . import paths
-from . import candidates, nppes, relevance
+from . import candidates, closure, nppes, relevance
 from .names import slug
 from .region import Region
 
@@ -289,7 +289,7 @@ def run(region: Region) -> None:
     df = pl.read_parquet(path)
     # Classification must start from the full list every time: bring back what an earlier run removed,
     # and drop earlier classification columns, so reruns (and rule changes) are idempotent.
-    df = df.drop([c for c in ("status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead") if c in df.columns])
+    df = df.drop([c for c in ("status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead", "closure_note") if c in df.columns])
     ex_path = region.staged / "excluded.parquet"
     if ex_path.exists():
         back = pl.read_parquet(ex_path).drop("excluded_reason", strict=False)
@@ -318,7 +318,14 @@ def run(region: Region) -> None:
     print(f"  shared-domain practices: {len(shared)}")
     res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national, texts.get(r["id"], ""), cands.get(r["id"]), shared.get(r["id"]), regs.get(r["id"])) for r in df.iter_rows(named=True)]
     inherit_from_neighbors(df, res)
-    new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead"]
+    # Possibly closed: only dentists and vets (CMS lists are current). See closure.py for the rules.
+    scraped_rows = [r for r in df.iter_rows(named=True)]
+    dns = closure.dns_dead({closure._host(r["website"]) for r in scraped_rows
+                            if r["industry"] in SCRAPED and r["website"] and (web.get(r["id"]) or {}).get("scrape_status") == "failed"})
+    for r, out in zip(scraped_rows, res):
+        out["closure_note"] = closure.note(r, web.get(r["id"]), texts.get(r["id"], ""), dns, r["id"] in regs) if r["industry"] in SCRAPED else ""
+    print(f"  possibly closed: {sum(1 for o in res if o['closure_note'])} places")
+    new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead", "closure_note"]
     df = df.select([c for c in df.columns if c not in new]).hstack(pl.DataFrame(res, schema={c: pl.String for c in new}))
     df.write_parquet(path)
     print(df.group_by("industry", "status").len().sort("industry", "status"))

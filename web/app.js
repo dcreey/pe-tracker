@@ -19,9 +19,10 @@ const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), states: new Set(), q: "", map: null, mapReady: false, byId: new Map() };
+const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), states: new Set(), showClosed: false, selected: null, owner: null, aboutOpen: false, lastHash: "", ready: false, initial: null, q: "", map: null, mapReady: false, byId: new Map() };
 
 async function main() {
+  state.initial = urlParams();  // the link as opened; the URL is not rewritten until the map is ready
   const [meta, rows, owners] = await Promise.all([
     fetch("data/meta.json").then((r) => r.json()),
     fetch("data/facilities.json").then((r) => r.json()),
@@ -38,10 +39,12 @@ async function main() {
   $("data-meta").textContent = `Data built ${meta.built}. Source: CMS Provider Data. ${meta.unplaced} facilit${meta.unplaced === 1 ? "y" : "ies"} could not be placed on the map.${Object.keys(meta.excluded ?? {}).length ? ` ${Object.values(meta.excluded).reduce((a, b) => a + b, 0)} listings were removed because they are not dental or veterinary clinics (puppy sellers, labs, groomers and similar).` : ""}`;
   readHash();
   initMap();
+  $("show-closed").addEventListener("change", (e) => { state.showClosed = e.target.checked; update(); });
   $("q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); update(); });
-  $("card-close").addEventListener("click", () => $("card").close());
+  $("card-close").addEventListener("click", closeCard);
+  $("card").addEventListener("close", () => { state.selected = null; writeHash(); });
   initAbout();
-  $("owner-close").addEventListener("click", () => { $("owner").hidden = true; });
+  $("owner-close").addEventListener("click", () => { $("owner").hidden = true; state.owner = null; writeHash(); });
 }
 
 // The map opens on one industry. Nursing homes have the strongest ownership data, so they come first.
@@ -110,7 +113,7 @@ function matchesText(r) {
 
 function update() {
   // Status counts reflect the industry + text filters but not the status filter itself.
-  const base = state.rows.filter((r) => state.industries.has(r.industry) && state.states.has(r.state) && matchesText(r));
+  const base = state.rows.filter((r) => state.industries.has(r.industry) && state.states.has(r.state) && (state.showClosed || !r.closure_note) && matchesText(r));
   const counts = {};
   base.forEach((r) => { counts[r.status] = (counts[r.status] ?? 0) + 1; });
   const shown = base.filter((r) => state.statuses.has(r.status));
@@ -122,12 +125,13 @@ function update() {
 }
 
 function renderSummary(base, counts, shown) {
+  const hidden = state.showClosed ? 0 : state.rows.filter((r) => r.closure_note && state.industries.has(r.industry) && state.states.has(r.state) && matchesText(r)).length;
   const total = base.length || 1;
   const bar = state.meta.statuses.filter((s) => counts[s.id])
     .map((s) => `<i style="width:${(counts[s.id] / total) * 100}%;background:${STATUS_COLORS[s.id]}" title="${esc(s.label)}: ${counts[s.id]}"></i>`).join("");
   const pe = (counts.pe ?? 0) + (counts.possible_pe ?? 0);
   $("summary").innerHTML = base.length
-    ? `<b>${shown.length}</b> of ${base.length} facilities shown · <b>${pe}</b> flagged as PE or possible PE (${Math.round((pe / total) * 100)}%)<div class="bar">${bar}</div>`
+    ? `<b>${shown.length}</b> of ${base.length} facilities shown · <b>${pe}</b> flagged as PE or possible PE (${Math.round((pe / total) * 100)}%)<div class="bar">${bar}</div>${hidden ? `<div>${hidden} possibly closed hidden</div>` : ""}`
     : "No facilities match these filters.";
 }
 
@@ -144,6 +148,10 @@ function renderList(shown) {
   $("results").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => openCard(state.byId.get(b.dataset.id), true)));
 }
 
+// Closing updates the URL directly (the dialog "close" event is only a backup, e.g. for the Esc key).
+function closeCard() { if ($("card").open) $("card").close(); state.selected = null; writeHash(); }
+function closeAbout() { if ($("about").open) $("about").close(); state.aboutOpen = false; writeHash(); }
+
 function openCard(r, fly) {
   if (!r) return;
   const dl = [
@@ -156,6 +164,7 @@ function openCard(r, fly) {
     ["Profit status", r.profit_status],
     r.geo_precision === "zip" && ["Map pin", "Approximate (ZIP centroid)"],
     r.place_confidence != null && r.place_confidence < 0.5 && ["Listing", "Low-confidence listing (the business may have closed, moved or been renamed)"],
+    r.closure_note && ["May have closed", r.closure_note],
     r.change_note && ["Recent change", r.change_note],
     r.review_lead && ["Review lead", `Legal pages give a contact outside this practice's state: “${r.review_lead}”`],
   ].filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("") + websiteRow(r);
@@ -164,8 +173,10 @@ function openCard(r, fly) {
     <span class="badge" style="background:${STATUS_COLORS[r.status]}">${esc(statusLabel(r.status))}</span>
     <p class="evidence">${esc(r.evidence)}</p>
     <dl>${dl}</dl>${ownersHtml(r)}`;
-  $("card-body").querySelectorAll(".owner-link").forEach((b) => b.addEventListener("click", () => { $("card").close(); openOwner(b.dataset.e); }));
+  $("card-body").querySelectorAll(".owner-link").forEach((b) => b.addEventListener("click", () => { closeCard(); openOwner(b.dataset.e); }));
+  state.selected = r.id;
   if (!$("card").open) $("card").showModal();
+  writeHash();
   if (fly && state.map) state.map.jumpTo({ center: [r.lon, r.lat], zoom: Math.max(state.map.getZoom(), 12) });
 }
 
@@ -268,6 +279,8 @@ function openOwner(e) {
   $("owner-body").querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openCard(state.byId.get(b.dataset.id), true)));
   $("owner").hidden = false;
   $("owner").scrollTop = 0;
+  state.owner = e;
+  writeHash();
 }
 
 // Plain-language status definitions for the "About this data" dialog (the labels and colors come from the data).
@@ -292,9 +305,10 @@ function initAbout() {
   const removed = Object.values(m.excluded ?? {}).reduce((a, b) => a + b, 0);
   $("about-fresh-note").textContent = `This build is dated ${m.built} and covers ${m.regions.map((r) => r.name).join(" and ")}. ${removed ? `${fmt(removed)} listings were removed as not being clinics. ` : ""}`
     + `${m.unplaced} facilit${m.unplaced === 1 ? "y" : "ies"} could not be placed on the map. The data is rebuilt by hand from the sources above, not live.`;
-  $("about-btn").addEventListener("click", () => { $("about").showModal(); $("about-body").scrollTop = 0; });
-  $("about-close").addEventListener("click", () => $("about").close());
-  $("about").addEventListener("click", (e) => { if (e.target === $("about")) $("about").close(); });  // click the backdrop
+  $("about-btn").addEventListener("click", () => { $("about").showModal(); $("about-body").scrollTop = 0; state.aboutOpen = true; writeHash(); });
+  $("about").addEventListener("close", () => { state.aboutOpen = false; writeHash(); });
+  $("about-close").addEventListener("click", closeAbout);
+  $("about").addEventListener("click", (e) => { if (e.target === $("about")) closeAbout(); });  // click the backdrop
   $("about-body").addEventListener("click", (e) => {  // in-dialog table of contents
     const a = e.target.closest('a[href^="#about-"]');
     if (a) { e.preventDefault(); $(a.getAttribute("href").slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" }); }
@@ -321,8 +335,16 @@ function initMap() {
     const zLat = Math.log2((hpx * 180) / (512 * (n0 - s0) * 1.35));
     map.jumpTo({ center: [(w0 + e0) / 2, (s0 + n0) / 2], zoom: Math.min(zLon, zLat) - 0.25 });
   }
+  const fromUrl = parseMap(state.initial.get("map"));  // a shared link's own view always wins
+  if (fromUrl) map.jumpTo(fromUrl);
   state.map = map;
+  let moveTimer;
+  map.on("moveend", () => { clearTimeout(moveTimer); moveTimer = setTimeout(writeHash, 250); });  // pan/zoom -> URL
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  // Reopen the facility card / owner panel / About dialog named in the link now; this does not wait for the basemap.
+  applySelection(state.initial);
+  state.ready = true;
+  writeHash();
   map.on("load", () => {
     map.addSource("facilities", { type: "geojson", data: geojson([]) });
     const color = ["match", ["get", "status"], ...Object.entries(STATUS_COLORS).flat(), "#a8a29e"];
@@ -345,30 +367,81 @@ function initMap() {
 
 const updateMap = (shown) => { if (state.mapReady) state.map.getSource("facilities").setData(geojson(shown)); };
 
-// Filters live in the URL hash so a view can be shared: #i=nursing_home,dialysis&s=pe,possible_pe&q=...
+// ALL view state lives in the URL (as in healthcare-map): filters, search, the map position and zoom, the open
+// facility card, the open owner panel and the About dialog. A copied link reproduces the exact view. Parameters
+// are in the hash so updating them never reloads the page or hits the server:
+//   #i=<industry|all>&st=<states>&s=<statuses>&q=<text>&c=1&map=<lat>,<lng>,<zoom>&f=<facility id>&o=<owner>&about=1
+// (a plain ?query string is read too, so a link written either way works).
+const urlParams = () => new URLSearchParams(location.hash.length > 1 ? location.hash.slice(1) : location.search.slice(1));
+
 function writeHash() {
+  if (!state.meta || !state.ready) return;
   const active = state.meta.industries.filter((i) => i.status === "active");
   const p = new URLSearchParams();
   if (state.industries.size === active.length) p.set("i", "all");
   else if (!(state.industries.size === 1 && state.industries.has(defaultIndustry(state.meta)))) p.set("i", [...state.industries].join(","));
-  if (state.statuses.size !== state.meta.statuses.length) p.set("s", [...state.statuses].join(","));
   if (state.states.size !== state.meta.regions.length) p.set("st", [...state.states].join(","));
+  if (state.statuses.size !== state.meta.statuses.length) p.set("s", [...state.statuses].join(","));
+  if (state.showClosed) p.set("c", "1");
   if (state.q) p.set("q", state.q);
-  history.replaceState(null, "", p.toString() ? `#${p}` : location.pathname + location.search);
+  if (state.map) {
+    const c = state.map.getCenter();
+    p.set("map", `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${state.map.getZoom().toFixed(1)}`);
+  }
+  if (state.selected) p.set("f", state.selected);
+  if (state.owner) p.set("o", state.owner);
+  if (state.aboutOpen) p.set("about", "1");
+  const hash = p.toString() ? `#${p}` : "";
+  state.lastHash = hash;
+  history.replaceState(null, "", location.pathname + (hash || ""));
+}
+
+// Filters and search from the URL; anything absent returns to its default (so editing the link works too).
+function applyFilters(p) {
+  const active = new Set(state.meta.industries.filter((i) => i.status === "active").map((i) => i.id));
+  const ids = p.get("i") === "all" ? [...active] : (p.get("i") ?? "").split(",").filter((x) => active.has(x));
+  state.industries = new Set(ids.length ? ids : [defaultIndustry(state.meta)]);
+  state.statuses = p.has("s") ? new Set(p.get("s").split(",")) : new Set(state.meta.statuses.map((s) => s.id));
+  const sts = (p.get("st") ?? "").split(",").filter((x) => state.meta.regions.some((r) => r.state === x));
+  state.states = new Set(sts.length ? sts : state.meta.regions.map((r) => r.state));
+  state.showClosed = p.get("c") === "1";
+  $("show-closed").checked = state.showClosed;
+  state.q = p.get("q") ?? "";
+  $("q").value = state.q;
+  renderChips();
+}
+
+const parseMap = (v) => {
+  const m = (v ?? "").split(",").map(Number);
+  return m.length === 3 && m.every(Number.isFinite) ? { center: [m[1], m[0]], zoom: m[2] } : null;
+};
+
+// Map position, selected facility, owner panel and About dialog from the URL (once the map exists).
+function applySelection(p) {
+  const view = parseMap(p.get("map"));
+  if (view && state.map) state.map.jumpTo(view);
+  const f = p.get("f");
+  if (f && state.byId.has(f)) { if (state.selected !== f || !$("card").open) openCard(state.byId.get(f), false); }
+  else if ($("card").open) closeCard();
+  const o = p.get("o");
+  if (o && state.owners[o]) { if (state.owner !== o) openOwner(o); }
+  else if (!$("owner").hidden) { $("owner").hidden = true; state.owner = null; }
+  const wantAbout = p.get("about") === "1";
+  if (wantAbout && !$("about").open) { $("about").showModal(); state.aboutOpen = true; }
+  else if (!wantAbout && $("about").open) closeAbout();
 }
 
 function readHash() {
-  const p = new URLSearchParams(location.hash.slice(1));
-  const active = new Set(state.meta.industries.filter((i) => i.status === "active").map((i) => i.id));
-  if (p.has("i")) {
-    const ids = p.get("i") === "all" ? [...active] : p.get("i").split(",").filter((x) => active.has(x));
-    if (ids.length) state.industries = new Set(ids);
-  }
-  if (p.has("s")) state.statuses = new Set(p.get("s").split(","));
-  if (p.has("st")) state.states = new Set(p.get("st").split(",").filter((x) => state.meta.regions.some((r) => r.state === x)));
-  if (p.has("q")) { state.q = p.get("q"); $("q").value = state.q; }
-  renderChips();
+  applyFilters(state.initial);
   update();
 }
+
+window.addEventListener("hashchange", () => {  // a pasted/edited link or back-forward in the same tab
+  if (!state.meta || location.hash === state.lastHash) return;
+  const p = urlParams();
+  applyFilters(p);
+  update();
+  applySelection(p);
+});
 
 main().catch((e) => { $("summary").textContent = `Could not load data: ${e.message}`; });

@@ -301,7 +301,7 @@ def _resolves(website: str) -> bool:
         return False
 
 
-def render_thin(workers: int = 6) -> int:
+def render_thin(workers: int = 6, ids: set[str] | None = None) -> int:
     """Re-scrape JavaScript-rendered sites (thin homepage) and failed sites with a headless browser."""
     import threading
 
@@ -312,6 +312,9 @@ def render_thin(workers: int = 6) -> int:
         alive = {r["id"] for r, ok in zip(failed, ex.map(lambda r: _resolves(r["website"]), failed)) if ok}
     todo = [(r["id"], r["website"]) for r in recs
             if r["id"] in alive or (r.get("thin") and r["status"] in ("ok", "wayback"))]
+    if ids is not None:  # targeted recheck (e.g. blank pages that might be JavaScript-only sites)
+        every = [json.loads(f.read_text()) for f in (paths.RAW / "web").glob("*.json")]
+        todo = [(r["id"], r["website"]) for r in every if r["id"] in ids and r.get("v") == 4 and not r.get("rendered")]
     print(f"  {len(todo)} JavaScript-rendered sites to (re)try in a headless browser", flush=True)
     local = threading.local()
     browsers = []
@@ -373,11 +376,12 @@ def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 24, indu
         [{"id": r["id"], "scrape_status": r["status"], "signals": r["signals"], "link_domains": r["link_domains"],
           "pages": len(r["pages"]), "has_privacy": r["coverage"]["privacy"], "has_terms": r["coverage"]["terms"],
           "has_about": r["coverage"]["about"], "thin": r["thin"], "wayback": r["wayback"], "rendered": r.get("rendered", False),
-          "leads": r["leads"], "change_signals": r["change_signals"], "final_host": r["final_host"]} for r in results],
+          "leads": r["leads"], "change_signals": r["change_signals"], "final_host": r["final_host"],
+          "home_url": r["pages"][0]["url"] if r["pages"] else ""} for r in results],
         schema={"id": pl.String, "scrape_status": pl.String, "signals": pl.List(pl.String), "link_domains": pl.List(pl.String),
                 "pages": pl.Int64, "has_privacy": pl.Boolean, "has_terms": pl.Boolean, "has_about": pl.Boolean,
                 "thin": pl.Boolean, "wayback": pl.String, "rendered": pl.Boolean, "leads": pl.List(pl.String),
-                "change_signals": pl.List(pl.String), "final_host": pl.String},
+                "change_signals": pl.List(pl.String), "final_host": pl.String, "home_url": pl.String},
     ).write_parquet(region.staged / "web_signals.parquet")
     # Legal/about page text, so owners can be matched against any list later without re-fetching.
     pl.DataFrame(

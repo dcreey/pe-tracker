@@ -36,6 +36,7 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=100, help="scrape: max sites (split across dentists/vets); 0 = all")
     parser.add_argument("--render", action="store_true", help="scrape: re-fetch JavaScript-rendered sites in a headless browser")
     parser.add_argument("--all-ilsos", action="store_true", help="ilsos: download every file, not just the six used for ownership")
+    parser.add_argument("--recheck-blank", action="store_true", help="scrape: confirm blank-looking sites in a headless browser")
     parser.add_argument("--port", type=int, default=8080, help="port for `serve`")
     args = parser.parse_args()
 

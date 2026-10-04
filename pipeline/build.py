@@ -24,7 +24,7 @@ LABELS = {
 }
 COLUMNS = ["id", "industry", "name", "address", "city", "state", "zip", "phone", "lat", "lon", "geo_precision", "status",
            "parent", "pe_sponsor", "evidence", "profit_status", "size", "size_unit", "rating", "chain",
-           "chain_size", "owners", "website", "confidence", "place_confidence", "change_note", "review_lead", "website_source"]
+           "chain_size", "owners", "website", "confidence", "place_confidence", "change_note", "review_lead", "website_source", "closure_note"]
 # Words that describe what a company does, not who it is. The brand is what comes before them:
 # "Aliya Healthcare" -> "aliya", so "Aliya Ec Holdings LLC" is clearly part of the same family.
 GENERIC = set("""healthcare health care senior living group management mgmt operations operating operator services service
@@ -63,6 +63,8 @@ def run(region: Region | None = None) -> None:
         if not e:
             return ""
         ent = entities.setdefault(e, {"name": pretty(name), "kind": kind, "industries": {}, "statuses": {}, "ids": [], "national": None, "flags": [], "nat": nat.get(e, {})})
+        if r["closure_note"]:  # a place that may have closed doesn't count toward an owner's footprint
+            return e
         if r["id"] not in ent["ids"]:
             ent["ids"].append(r["id"])
             ent["industries"][r["industry"]] = ent["industries"].get(r["industry"], 0) + 1
@@ -136,7 +138,13 @@ def run(region: Region | None = None) -> None:
             if not entities[r["parent_e"]]["national"]:
                 r["parent_e"] = ""
     keep = {r["parent_e"] for r in rows if r["parent_e"]} | {o["e"] for r in rows for o in r["owners"] if o["e"]}
-    entities = {e: v for e, v in entities.items() if e in keep}
+    entities = {e: v for e, v in entities.items() if e in keep and v["total"] > 0}
+    for r in rows:  # drop links to owners that only had closed places
+        if r["parent_e"] and r["parent_e"] not in entities:
+            r["parent_e"] = ""
+        for o in r["owners"]:
+            if o["e"] and o["e"] not in entities:
+                o["e"] = ""
 
     (out / "facilities.json").write_text(json.dumps(rows, separators=(",", ":")))
     (out / "owners.json").write_text(json.dumps(entities, separators=(",", ":")))
@@ -155,6 +163,7 @@ def run(region: Region | None = None) -> None:
         "built": date.today().isoformat(), "industries": inds,
         "statuses": [{"id": s, "label": LABELS[s]} for s in STATUSES],
         "unplaced": df.height - placed.height,
+        "possibly_closed": placed.filter(pl.col("closure_note") != "").height,
         "excluded": dict(pl.concat([pl.read_parquet(r.staged / "excluded.parquet") for r in regions if (r.staged / "excluded.parquet").exists()])
                          .group_by("excluded_reason").len().iter_rows()),
     }

@@ -141,3 +141,4 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .about .callout { border-left: 3px solid var(--possible_pe); background: var(--bg); padding: 8px 12px; border-radius: 4px; margin: 10px 0; }
 .about code { font-size: 12.5px; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
 .about .dot { margin-right: 6px; vertical-align: -1px; }
+.check-closed { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
