@@ -283,8 +283,13 @@ function initMap() {
   const center = [lon, lat];
   const map = new maplibregl.Map({ container: "map", style: STYLE, center, zoom });
   if (regions.length > 1 && state.rows.length) {
+    // Fit the loaded facilities in view (computed by hand: fitBounds is unreliable before the first layout).
     const lons = state.rows.map((r) => r.lon), lats = state.rows.map((r) => r.lat);
-    map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 30, animate: false });
+    const [w0, e0, s0, n0] = [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)];
+    const el = $("map"), wpx = el.clientWidth || 700, hpx = el.clientHeight || 600;
+    const zLon = Math.log2((wpx * 360) / (512 * (e0 - w0)));
+    const zLat = Math.log2((hpx * 180) / (512 * (n0 - s0) * 1.35));
+    map.jumpTo({ center: [(w0 + e0) / 2, (s0 + n0) / 2], zoom: Math.min(zLon, zLat) - 0.25 });
   }
   state.map = map;
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
