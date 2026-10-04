@@ -107,3 +107,5 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .part-of { border-left-color: var(--accent); }
 
 .card dd a { color: var(--accent); }
+
+#industries select, #industry-select { width: 100%; padding: 9px 11px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }

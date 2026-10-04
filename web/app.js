@@ -31,7 +31,7 @@ async function main() {
   state.owners = owners;
   state.rows = rows;
   rows.forEach((r) => state.byId.set(r.id, r));
-  meta.industries.filter((i) => i.status === "active").forEach((i) => state.industries.add(i.id));
+  state.industries.add(defaultIndustry(meta));
   meta.statuses.forEach((s) => state.statuses.add(s.id));
   meta.regions.forEach((r) => state.states.add(r.state));
   $("area-name").textContent = meta.regions.map((r) => r.name).join(" · ");
@@ -43,31 +43,29 @@ async function main() {
   $("owner-close").addEventListener("click", () => { $("owner").hidden = true; });
 }
 
+// The map opens on one industry. Nursing homes have the strongest ownership data, so they come first.
+const defaultIndustry = (meta) => {
+  const active = meta.industries.filter((i) => i.status === "active");
+  return (active.find((i) => i.id === "nursing_home") ?? active[0]).id;
+};
 const industryLabel = (id) => state.meta.industries.find((i) => i.id === id)?.label ?? id;
 const statusLabel = (id) => state.meta.statuses.find((s) => s.id === id)?.label ?? id;
 
 function renderChips() {
-  const chips = $("industries");
-  chips.innerHTML = "";
-  for (const ind of state.meta.industries) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "chip";
-    if (ind.status === "active") {
-      b.setAttribute("aria-pressed", String(state.industries.has(ind.id)));
-      b.innerHTML = `${esc(ind.label)} <span class="n">${ind.total}</span>`;
-      b.addEventListener("click", () => {
-        state.industries.has(ind.id) ? state.industries.delete(ind.id) : state.industries.add(ind.id);
-        b.setAttribute("aria-pressed", String(state.industries.has(ind.id)));
-        update();
-      });
-    } else {
-      b.disabled = true;
-      b.title = `Planned. Source: ${ind.source}`;
-      b.innerHTML = `${esc(ind.label)} <span class="soon">soon</span>`;
-    }
-    chips.append(b);
-  }
+  // One industry at a time by default (a dropdown), with "All industries" as an option.
+  const box = $("industries");
+  const active = state.meta.industries.filter((i) => i.status === "active");
+  const current = state.industries.size === 1 ? [...state.industries][0] : "all";
+  const fmt = (n) => n.toLocaleString();
+  box.innerHTML = `<select id="industry-select" aria-label="Industry">
+    ${active.map((i) => `<option value="${esc(i.id)}"${current === i.id ? " selected" : ""}>${esc(i.label)} (${fmt(i.total)})</option>`).join("")}
+    <option value="all"${current === "all" ? " selected" : ""}>All industries (${fmt(active.reduce((n, i) => n + i.total, 0))})</option>
+    ${state.meta.industries.filter((i) => i.status !== "active").map((i) => `<option value="" disabled title="Source: ${esc(i.source)}">${esc(i.label)}: coming soon</option>`).join("")}
+  </select>`;
+  $("industry-select").addEventListener("change", (e) => {
+    state.industries = e.target.value === "all" ? new Set(active.map((i) => i.id)) : new Set([e.target.value]);
+    update();
+  });
   const st = $("states");
   st.innerHTML = "";
   if (state.meta.regions.length > 1) {
@@ -319,7 +317,8 @@ const updateMap = (shown) => { if (state.mapReady) state.map.getSource("faciliti
 function writeHash() {
   const active = state.meta.industries.filter((i) => i.status === "active");
   const p = new URLSearchParams();
-  if (state.industries.size !== active.length) p.set("i", [...state.industries].join(","));
+  if (state.industries.size === active.length) p.set("i", "all");
+  else if (!(state.industries.size === 1 && state.industries.has(defaultIndustry(state.meta)))) p.set("i", [...state.industries].join(","));
   if (state.statuses.size !== state.meta.statuses.length) p.set("s", [...state.statuses].join(","));
   if (state.states.size !== state.meta.regions.length) p.set("st", [...state.states].join(","));
   if (state.q) p.set("q", state.q);
@@ -329,7 +328,10 @@ function writeHash() {
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   const active = new Set(state.meta.industries.filter((i) => i.status === "active").map((i) => i.id));
-  if (p.has("i")) state.industries = new Set(p.get("i").split(",").filter((x) => active.has(x)));
+  if (p.has("i")) {
+    const ids = p.get("i") === "all" ? [...active] : p.get("i").split(",").filter((x) => active.has(x));
+    if (ids.length) state.industries = new Set(ids);
+  }
   if (p.has("s")) state.statuses = new Set(p.get("s").split(","));
   if (p.has("st")) state.states = new Set(p.get("st").split(",").filter((x) => state.meta.regions.some((r) => r.state === x)));
   if (p.has("q")) { state.q = p.get("q"); $("q").value = state.q; }
