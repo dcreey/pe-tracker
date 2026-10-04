@@ -19,15 +19,17 @@ const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), states: new Set(), showClosed: false, selected: null, owner: null, aboutOpen: false, lastHash: "", ready: false, initial: null, q: "", map: null, mapReady: false, byId: new Map() };
+const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), states: new Set(), showClosed: false, selected: null, owner: null, aboutOpen: false, lastHash: "", zips: {}, zip: "", dist: 0, zipCenter: null, ready: false, initial: null, q: "", map: null, mapReady: false, byId: new Map() };
 
 async function main() {
   state.initial = urlParams();  // the link as opened; the URL is not rewritten until the map is ready
-  const [meta, rows, owners] = await Promise.all([
+  const [meta, rows, owners, zips] = await Promise.all([
     fetch("data/meta.json").then((r) => r.json()),
     fetch("data/facilities.json").then((r) => r.json()),
     fetch("data/owners.json").then((r) => r.json()),
+    fetch("data/zips.json").then((r) => r.json()).catch(() => ({})),
   ]);
+  state.zips = zips;
   state.meta = meta;
   state.owners = owners;
   state.rows = rows;
@@ -39,6 +41,8 @@ async function main() {
   $("data-meta").textContent = `Data built ${meta.built}. Source: CMS Provider Data. ${meta.unplaced} facilit${meta.unplaced === 1 ? "y" : "ies"} could not be placed on the map.${Object.keys(meta.excluded ?? {}).length ? ` ${Object.values(meta.excluded).reduce((a, b) => a + b, 0)} listings were removed because they are not dental or veterinary clinics (puppy sellers, labs, groomers and similar).` : ""}`;
   readHash();
   initMap();
+  $("zip").addEventListener("input", (e) => { setZip(e.target.value, $("zip-dist").value, true); update(); });
+  $("zip-dist").addEventListener("change", (e) => { setZip($("zip").value, e.target.value, true); update(); });
   $("show-closed").addEventListener("change", (e) => { state.showClosed = e.target.checked; update(); });
   $("q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); update(); });
   $("card-close").addEventListener("click", closeCard);
@@ -105,6 +109,37 @@ function renderStatuses(counts) {
   }));
 }
 
+// --- ZIP filter (separate from the search box) ---
+const miles = (a, b) => {  // great-circle distance in miles
+  const rad = Math.PI / 180, dLat = (b[0] - a[0]) * rad, dLon = (b[1] - a[1]) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLon / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+};
+
+function matchesZip(r) {
+  if (!state.zip) return true;
+  if (state.zip.length < 5) return r.zip.startsWith(state.zip);          // "441" = every 441xx ZIP
+  if (!state.dist || !state.zipCenter) return r.zip === state.zip;       // this ZIP only (or an unknown ZIP)
+  return r.zip === state.zip || miles(state.zipCenter, [r.lat, r.lon]) <= state.dist;
+}
+
+// Set the ZIP and radius; move the map only when asked (typing a new ZIP), never when restoring a link.
+function setZip(zip, dist, flyTo) {
+  state.zip = (zip ?? "").replace(/\D/g, "").slice(0, 5);
+  state.dist = Number(dist) || 0;
+  state.zipCenter = state.zip.length === 5 ? state.zips[state.zip] ?? null : null;
+  $("zip").value = state.zip;
+  $("zip-dist").value = String(state.dist);
+  const note = $("zip-note");
+  if (state.zip.length === 5 && !state.zipCenter) note.textContent = "That ZIP is outside the loaded states, so only exact matches are shown.";
+  else if (state.zip && state.zip.length < 5) note.textContent = `Showing every ZIP that starts with ${state.zip}.`;
+  else note.textContent = "";
+  if (flyTo && state.zipCenter && state.map) {
+    const z = state.dist ? ({ 5: 11.5, 10: 10.5, 25: 9.2, 50: 8.2 }[state.dist] ?? 10) : 12;
+    state.map.jumpTo({ center: [state.zipCenter[1], state.zipCenter[0]], zoom: z });
+  }
+}
+
 function matchesText(r) {
   if (!state.q) return true;
   const hay = `${r.name} ${r.city} ${r.zip} ${r.parent ?? ""} ${r.chain} ${r.owners.join(" ")}`.toLowerCase();
@@ -113,7 +148,7 @@ function matchesText(r) {
 
 function update() {
   // Status counts reflect the industry + text filters but not the status filter itself.
-  const base = state.rows.filter((r) => state.industries.has(r.industry) && state.states.has(r.state) && (state.showClosed || !r.closure_note) && matchesText(r));
+  const base = state.rows.filter((r) => state.industries.has(r.industry) && state.states.has(r.state) && (state.showClosed || !r.closure_note) && matchesZip(r) && matchesText(r));
   const counts = {};
   base.forEach((r) => { counts[r.status] = (counts[r.status] ?? 0) + 1; });
   const shown = base.filter((r) => state.statuses.has(r.status));
@@ -125,7 +160,7 @@ function update() {
 }
 
 function renderSummary(base, counts, shown) {
-  const hidden = state.showClosed ? 0 : state.rows.filter((r) => r.closure_note && state.industries.has(r.industry) && state.states.has(r.state) && matchesText(r)).length;
+  const hidden = state.showClosed ? 0 : state.rows.filter((r) => r.closure_note && state.industries.has(r.industry) && state.states.has(r.state) && matchesZip(r) && matchesText(r)).length;
   const total = base.length || 1;
   const bar = state.meta.statuses.filter((s) => counts[s.id])
     .map((s) => `<i style="width:${(counts[s.id] / total) * 100}%;background:${STATUS_COLORS[s.id]}" title="${esc(s.label)}: ${counts[s.id]}"></i>`).join("");
@@ -384,6 +419,8 @@ function writeHash() {
   if (state.statuses.size !== state.meta.statuses.length) p.set("s", [...state.statuses].join(","));
   if (state.showClosed) p.set("c", "1");
   if (state.q) p.set("q", state.q);
+  if (state.zip) p.set("zip", state.zip);
+  if (state.zip && state.dist) p.set("dist", String(state.dist));
   if (state.map) {
     const c = state.map.getCenter();
     p.set("map", `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${state.map.getZoom().toFixed(1)}`);
@@ -408,6 +445,7 @@ function applyFilters(p) {
   $("show-closed").checked = state.showClosed;
   state.q = p.get("q") ?? "";
   $("q").value = state.q;
+  setZip(p.get("zip"), p.get("dist"), false);  // a link's own map position wins, so no fly here
   renderChips();
 }
 

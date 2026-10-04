@@ -32,6 +32,20 @@
         <div id="states" class="chips" role="group" aria-label="State"></div>
       </div>
       <div class="filter-block">
+        <h2>Near ZIP code</h2>
+        <div class="zip-row">
+          <input id="zip" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="ZIP code" autocomplete="postal-code" aria-label="ZIP code">
+          <select id="zip-dist" aria-label="Distance from the ZIP code">
+            <option value="0">This ZIP only</option>
+            <option value="5">Within 5 mi</option>
+            <option value="10">Within 10 mi</option>
+            <option value="25">Within 25 mi</option>
+            <option value="50">Within 50 mi</option>
+          </select>
+        </div>
+        <div id="zip-note" class="summary"></div>
+      </div>
+      <div class="filter-block">
         <h2>Ownership</h2>
         <div id="statuses" class="statuses" role="group" aria-label="Ownership type"></div>
       </div>

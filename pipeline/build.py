@@ -15,6 +15,7 @@ import yaml
 
 from . import paths
 from .classify import STATUSES
+from .geocode import zip_centroids
 from .names import pretty, slug
 from .region import Region, industries
 
@@ -147,6 +148,13 @@ def run(region: Region | None = None) -> None:
                 o["e"] = ""
 
     (out / "facilities.json").write_text(json.dumps(rows, separators=(",", ":")))
+    # ZIP code centers for the ZIP filter: every ZIP whose center falls in (or just around) the loaded facilities,
+    # so rural ZIPs with no clinic still resolve. [lat, lon] to 3 decimals (~100 m).
+    lats, lons = [r["lat"] for r in rows], [r["lon"] for r in rows]
+    pad = 0.3
+    zips = {z: [round(la, 3), round(lo, 3)] for z, (la, lo) in zip_centroids().items()
+            if min(lats) - pad <= la <= max(lats) + pad and min(lons) - pad <= lo <= max(lons) + pad}
+    (out / "zips.json").write_text(json.dumps(zips, separators=(",", ":")))
     (out / "owners.json").write_text(json.dumps(entities, separators=(",", ":")))
 
     counts = {(i, s): n for i, s, n in df.group_by("industry", "status").len().iter_rows()}

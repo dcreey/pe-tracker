@@ -142,3 +142,7 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .about code { font-size: 12.5px; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
 .about .dot { margin-right: 6px; vertical-align: -1px; }
 .check-closed { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
+
+.zip-row { display: flex; gap: 8px; }
+.zip-row input { flex: 0 0 110px; padding: 9px 11px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.zip-row select { flex: 1; padding: 9px 11px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
