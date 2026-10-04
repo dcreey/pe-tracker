@@ -230,8 +230,8 @@ def scrape_site(site_id: str, website: str, renderer=None) -> dict:
             texts.append({"kind": kind, "url": page_url, "text": clipped})
             if kind in ("privacy", "terms"):  # a legal contact outside the practice's own state is a lead
                 for m in OUT_OF_STATE_RX.finditer(text):
-                    if m.group(1) in STATES and m.group(1) != "IL":
-                        leads.append(text[max(0, m.start() - 130): m.end()].strip())
+                    if m.group(1) in STATES:  # every state; classify drops the practice's own
+                        leads.append(f"{m.group(1)}|{text[max(0, m.start() - 130): m.end()].strip()}")
             if kind in ("home", "about"):
                 changes += [m.group(0).strip() for m in CHANGE_RX.finditer(text)]
             signals += [m.group(0).strip() for m in SIGNAL_RX.finditer(text)]
@@ -245,7 +245,7 @@ def scrape_site(site_id: str, website: str, renderer=None) -> dict:
             pages=[{"url": u, "kind": k} for u, k, _ in pages], link_domains=sorted(domains)[:80],
             signals=list(dict.fromkeys(s[:240] for s in signals))[:40],
             thin=len(" ".join(home_page.text)) < 300,  # likely a JavaScript-rendered shell
-            texts=texts, leads=list(dict.fromkeys(leads))[:3], change_signals=list(dict.fromkeys(c[:200] for c in changes))[:5],
+            texts=texts, leads=list(dict.fromkeys(leads))[:6], change_signals=list(dict.fromkeys(c[:200] for c in changes))[:5],
             final_host=host,
         )
     return out

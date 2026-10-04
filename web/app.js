@@ -19,7 +19,7 @@ const STYLE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), q: "", map: null, mapReady: false, byId: new Map() };
+const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), states: new Set(), q: "", map: null, mapReady: false, byId: new Map() };
 
 async function main() {
   const [meta, rows, owners] = await Promise.all([
@@ -33,7 +33,8 @@ async function main() {
   rows.forEach((r) => state.byId.set(r.id, r));
   meta.industries.filter((i) => i.status === "active").forEach((i) => state.industries.add(i.id));
   meta.statuses.forEach((s) => state.statuses.add(s.id));
-  $("area-name").textContent = meta.region.name;
+  meta.regions.forEach((r) => state.states.add(r.state));
+  $("area-name").textContent = meta.regions.map((r) => r.name).join(" · ");
   $("data-meta").textContent = `Data built ${meta.built}. Source: CMS Provider Data. ${meta.unplaced} facilit${meta.unplaced === 1 ? "y" : "ies"} could not be placed on the map.${Object.keys(meta.excluded ?? {}).length ? ` ${Object.values(meta.excluded).reduce((a, b) => a + b, 0)} listings were removed because they are not dental or veterinary clinics (puppy sellers, labs, groomers and similar).` : ""}`;
   readHash();
   initMap();
@@ -67,6 +68,24 @@ function renderChips() {
     }
     chips.append(b);
   }
+  const st = $("states");
+  st.innerHTML = "";
+  if (state.meta.regions.length > 1) {
+    for (const r of state.meta.regions) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.setAttribute("aria-pressed", String(state.states.has(r.state)));
+      b.textContent = r.name;
+      b.addEventListener("click", () => {
+        state.states.has(r.state) ? state.states.delete(r.state) : state.states.add(r.state);
+        b.setAttribute("aria-pressed", String(state.states.has(r.state)));
+        update();
+      });
+      st.append(b);
+    }
+  }
+  $("state-block").hidden = state.meta.regions.length < 2;
   $("legend").innerHTML = state.meta.statuses
     .map((s) => `<span><i class="dot" style="background:${STATUS_COLORS[s.id]}"></i>${esc(s.label)}</span>`).join("");
 }
@@ -92,7 +111,7 @@ function matchesText(r) {
 
 function update() {
   // Status counts reflect the industry + text filters but not the status filter itself.
-  const base = state.rows.filter((r) => state.industries.has(r.industry) && matchesText(r));
+  const base = state.rows.filter((r) => state.industries.has(r.industry) && state.states.has(r.state) && matchesText(r));
   const counts = {};
   base.forEach((r) => { counts[r.status] = (counts[r.status] ?? 0) + 1; });
   const shown = base.filter((r) => state.statuses.has(r.status));
@@ -130,7 +149,7 @@ function openCard(r, fly) {
   if (!r) return;
   const dl = [
     ["Industry", industryLabel(r.industry)],
-    ["Address", `${r.address}, ${r.city}, ${state.meta.region.id.toUpperCase()} ${r.zip}`],
+    ["Address", `${r.address}, ${r.city}, ${r.state} ${r.zip}`],
     r.phone && ["Phone", r.phone],
     r.pe_sponsor && ["PE sponsor", r.pe_sponsor],
     r.size && ["Size", `${r.size} ${r.size_unit}`],
@@ -139,7 +158,7 @@ function openCard(r, fly) {
     r.geo_precision === "zip" && ["Map pin", "Approximate (ZIP centroid)"],
     r.place_confidence != null && r.place_confidence < 0.5 && ["Listing", "Low-confidence listing (the business may have closed, moved or been renamed)"],
     r.change_note && ["Recent change", r.change_note],
-    r.review_lead && ["Review lead", `Legal pages give a contact outside Illinois: “${r.review_lead}”`],
+    r.review_lead && ["Review lead", `Legal pages give a contact outside this practice's state: “${r.review_lead}”`],
   ].filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("") + websiteRow(r);
   $("card-body").innerHTML = `
     <h2 id="card-title">${esc(r.name)}</h2>
@@ -236,10 +255,10 @@ function openOwner(e) {
   const natInd = Object.entries(ent.nat ?? {}).sort((a, b) => b[1] - a[1]);
   const natNote = natInd.length
     ? `<h3>Nationwide (CMS owner records)</h3><div class="stat-row">${natInd.map(([i, n]) => `${esc(industryLabel(i))} <b>${n}</b>`).join(" · ")}</div>` : "";
-  const nat = ent.national && ent.national > total ? `<p class="note">CMS lists ${ent.national} facilities in this chain nationwide; the counts here are Illinois only.</p>` : "";
+  const nat = ent.national && ent.national > total ? `<p class="note">CMS lists ${ent.national} facilities in this chain nationwide; the counts here cover only the states loaded (${state.meta.regions.map((r) => r.name).join(", ")}).</p>` : "";
   $("owner-body").innerHTML = `
     <h2>${esc(ent.name)}</h2>
-    <div class="kind">${ent.kind === "owner" ? "Owner named in CMS ownership filings" : "Operator / chain"} · ${total} Illinois ${total === 1 ? "facility" : "facilities"}</div>
+    <div class="kind">${ent.kind === "owner" ? "Owner named in CMS ownership filings" : "Operator / chain"} · ${total} ${total === 1 ? "facility" : "facilities"} in the data</div>
     ${up}${flagNote}${ent.sponsor ? `<p class="note">${esc(sponsorText(ent.sponsor))}</p>` : ""}${nat}${natNote}${kids}
     <h3>By industry</h3>
     ${inds.map(([i, n]) => `<div class="ind-row"><span>${esc(industryLabel(i))}</span><b>${n}</b><span class="track"><i style="width:${(n / total) * 100}%;background:${color(i)}"></i></span></div>`).join("")}
@@ -258,8 +277,12 @@ const geojson = (rows) => ({
 });
 
 function initMap() {
-  const [lon, lat, zoom] = state.meta.region.view;
-  const map = new maplibregl.Map({ container: "map", style: STYLE, center: [lon, lat], zoom });
+  // Start on the loaded states: one state uses its configured view, several fit their combined extent.
+  const regions = state.meta.regions;
+  const lons = regions.map((r) => r.view[0]), lats = regions.map((r) => r.view[1]);
+  const center = [lons.reduce((a, b) => a + b) / lons.length, lats.reduce((a, b) => a + b) / lats.length];
+  const zoom = regions.length === 1 ? regions[0].view[2] : Math.max(4.2, 6.2 - 1.0 * (Math.max(...lons) - Math.min(...lons)) / 3);
+  const map = new maplibregl.Map({ container: "map", style: STYLE, center, zoom });
   state.map = map;
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
   map.on("load", () => {
@@ -290,6 +313,7 @@ function writeHash() {
   const p = new URLSearchParams();
   if (state.industries.size !== active.length) p.set("i", [...state.industries].join(","));
   if (state.statuses.size !== state.meta.statuses.length) p.set("s", [...state.statuses].join(","));
+  if (state.states.size !== state.meta.regions.length) p.set("st", [...state.states].join(","));
   if (state.q) p.set("q", state.q);
   history.replaceState(null, "", p.toString() ? `#${p}` : location.pathname + location.search);
 }
@@ -299,6 +323,7 @@ function readHash() {
   const active = new Set(state.meta.industries.filter((i) => i.status === "active").map((i) => i.id));
   if (p.has("i")) state.industries = new Set(p.get("i").split(",").filter((x) => active.has(x)));
   if (p.has("s")) state.statuses = new Set(p.get("s").split(","));
+  if (p.has("st")) state.states = new Set(p.get("st").split(",").filter((x) => state.meta.regions.some((r) => r.state === x)));
   if (p.has("q")) { state.q = p.get("q"); $("q").value = state.q; }
   renderChips();
   update();

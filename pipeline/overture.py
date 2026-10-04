@@ -33,7 +33,7 @@ VET_NAME = r"veterinar|animal (hospital|clinic|medical|care)|vet clinic|pet hosp
 DENTAL_NAME = r"dental|dentist|dentistry|orthodon|periodon|endodon|oral surg|prosthodon"
 NOT_A_CLINIC = r"\blabs?\b|laborator|suppl(y|ies)|school|academy|college|universit|insurance|association|software|marketing|consult|products|manufactur|institute|society|foundation|assisting|education|studio"
 # Rough state bounding boxes keep the S3 scan small; the exact filter is the address region.
-BBOX = {"IL": (-91.6, 36.9, -87.4, 42.6)}
+BBOX = {"IL": (-91.6, 36.9, -87.4, 42.6), "OH": (-84.9, 38.3, -80.4, 42.4)}
 
 
 def latest_release() -> str:

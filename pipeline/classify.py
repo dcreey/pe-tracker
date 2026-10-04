@@ -27,6 +27,7 @@ from . import candidates, nppes, relevance
 from .names import slug
 from .region import Region
 
+HOME, HOME_NAME = "IL", "Illinois"  # set per region in run(); used for out-of-state checks and wording
 STATUSES = ["pe", "possible_pe", "possible_parent", "corporate", "independent", "nonprofit", "unknown"]
 CMS_ENRICHED = {"nursing_home", "dialysis", "hospice", "home_health"}  # the source itself tells us chain / owners
 OWNER_FILE = {"hospice", "home_health"}  # ownership comes from PECOS owner records (no chain field)
@@ -61,7 +62,9 @@ def _snippet(text: str, m: re.Match, pad: int = 90) -> str:
 
 def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str = "", cands: list | None = None, shared: tuple | None = None, reg: dict | None = None) -> dict:
     res = _classify(r, web, firms, weak, skip, national, text, cands or [], shared, reg)
-    res["review_lead"] = " | ".join(web["leads"])[:300] if web and web.get("leads") and res["status"] in ("independent", "unknown", "corporate", "possible_parent") else ""
+    leads = [l.split("|", 1)[1] if re.match(r"^[A-Z]{2}\|", l) else l for l in (web.get("leads") or [])
+             if not l.startswith(f"{HOME}|")] if web else []
+    res["review_lead"] = " | ".join(leads[:3])[:300] if leads and res["status"] in ("independent", "unknown", "corporate", "possible_parent") else ""
     return res
 
 
@@ -99,7 +102,7 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
         if shared:  # same website as other practices at different addresses: a multi-location group
             dom, n = shared
             return {"status": "possible_parent", "parent": dom, "pe_sponsor": None, "confidence": "medium" if n >= 3 else "low",
-                    "evidence": f"Shares the website {dom} with {n - 1} other Illinois location{'s' if n > 2 else ''}: possibly part of a chain or group (not on our chain list; unreviewed)"}
+                    "evidence": f"Shares the website {dom} with {n - 1} other location{'s' if n > 2 else ''}: possibly part of a chain or group (not on our chain list; unreviewed)"}
         if cands:  # a name we have never seen, but the practice's own legal pages tie it to the practice
             c = cands[0]
             n = c["places"]
@@ -143,18 +146,18 @@ def _registry(reg: dict) -> dict | None:
     npi = reg["npi"]
     if reg["parent"] and reg["parent_n"] >= 2:
         return {"status": "possible_parent", "parent": reg["parent"].title(), "pe_sponsor": None, "confidence": "medium",
-                "evidence": f"Registry (NPI {npi}) lists this practice as part of “{reg['parent']}”, which has {reg['parent_n']} Illinois dental registrations; unreviewed"}
+                "evidence": f"Registry (NPI {npi}) lists this practice as part of “{reg['parent']}”, which has {reg['parent_n']} {HOME_NAME} dental registrations; unreviewed"}
     if reg.get("affiliation"):
         return {"status": "possible_parent", "parent": reg["affiliation"].title(), "pe_sponsor": None, "confidence": "medium",
                 "evidence": f"Registry (NPI {npi}) lists an affiliation with “{reg['affiliation']}”; unreviewed"}
-    if reg.get("primary_state") and reg["primary_state"] != "IL" and reg.get("il_n", 0) >= 2:
+    if reg.get("primary_state") and reg["primary_state"] != HOME and reg.get("il_n", 0) >= 2:
         return {"status": "possible_parent", "parent": f"Out-of-state registrant ({reg['primary_state']})", "pe_sponsor": None, "confidence": "medium",
-                "evidence": f"Registry (NPI {npi}): the registrant is based in {reg['primary_state']} and lists {reg['il_n']} Illinois practice locations (a multi-state group); unreviewed"}
-    if reg["mail_state"] and reg["mail_state"] != "IL":
+                "evidence": f"Registry (NPI {npi}): the registrant is based in {reg['primary_state']} and lists {reg['il_n']} {HOME_NAME} practice locations (a multi-state group); unreviewed"}
+    if reg["mail_state"] and reg["mail_state"] != HOME:
         return {"status": "possible_parent", "parent": f"Out-of-state mailing address ({reg['mail_city'].title()}, {reg['mail_state']})", "pe_sponsor": None,
                 "confidence": "low" if reg["mail_n"] < 3 else "medium",
                 "evidence": f"Registry (NPI {npi}) gives a mailing address in {reg['mail_city'].title()}, {reg['mail_state']}"
-                            + (f", shared by {reg['mail_n']} Illinois practices" if reg["mail_n"] >= 2 else "") + ": a possible corporate office; unreviewed"}
+                            + (f", shared by {reg['mail_n']} {HOME_NAME} practices" if reg["mail_n"] >= 2 else "") + ": a possible corporate office; unreviewed"}
     if reg.get("ep_domain"):
         return {"status": "possible_parent", "parent": f"Shared registry messaging domain ({reg['ep_domain']})", "pe_sponsor": None, "confidence": "low",
                 "evidence": f"Registry (NPI {npi}): its secure-messaging address is on {reg['ep_domain']}, shared by {reg['ep_n']} dental registrations (a group, or a shared software vendor); unreviewed"}
@@ -164,8 +167,13 @@ def _registry(reg: dict) -> dict | None:
     if reg["ao_n"] >= 10 or (reg["ao_n"] >= 3 and not owner_like):
         title = (reg["ao_title"] or "an official").title()
         return {"status": "possible_parent", "parent": f"Shared registry official ({reg['ao_n']} practices)", "pe_sponsor": None, "confidence": "low",
-                "evidence": f"Registry (NPI {npi}): the authorized official ({title}) is the same person for {reg['ao_n']} Illinois dental practices, so these form a group (could be locally owned); unreviewed"}
+                "evidence": f"Registry (NPI {npi}): the authorized official ({title}) is the same person for {reg['ao_n']} {HOME_NAME} dental practices, so these form a group (could be locally owned); unreviewed"}
     return None
+
+
+def peer_regions(region: Region):
+    """Staged folders of the other regions (states) already collected."""
+    return [d for d in paths.STAGED.iterdir() if d.is_dir() and not d.name.startswith("_") and d.name != region.id]
 
 
 def registrable(website: str) -> str:
@@ -175,7 +183,7 @@ def registrable(website: str) -> str:
     return ".".join(labels[-2:]) if len(labels) >= 2 else host
 
 
-def domain_groups(df, web: dict) -> dict[str, tuple[str, int]]:
+def domain_groups(df, web: dict, peers=None) -> dict[str, tuple[str, int]]:
     """id -> (shared domain, locations) for dentists/vets whose website (or the site it redirects to) is
     used by 2+ practices at different street addresses, excluding platform domains."""
     cfg = yaml.safe_load((paths.CONFIG / "web_platforms.yaml").read_text())
@@ -183,6 +191,10 @@ def domain_groups(df, web: dict) -> dict[str, tuple[str, int]]:
     sites: dict[str, set[str]] = {}
     per_row: dict[str, set[str]] = {}
     industry_of = dict(df.select("id", "industry").iter_rows())
+    mine = set(industry_of)
+    if peers is not None and peers.height:  # websites used by practices in other states count as locations too
+        df = pl.concat([df.select("id", "industry", "website", "address", "zip"), peers.select("id", "industry", "website", "address", "zip")]).unique(subset="id")
+        industry_of = dict(df.select("id", "industry").iter_rows())
     for r in df.filter(pl.col("industry").is_in(list(SCRAPED)) & (pl.col("website") != "")).iter_rows(named=True):
         doms = {registrable(r["website"])}
         w = web.get(r["id"])
@@ -194,6 +206,8 @@ def domain_groups(df, web: dict) -> dict[str, tuple[str, int]]:
             sites.setdefault(d, set()).add(re.sub(r"\W+", "", f"{r['address']}{r['zip']}".lower()))
     out = {}
     for i, doms in per_row.items():
+        if i not in mine:
+            continue
         best = max(((d, len(sites[d])) for d in doms), key=lambda x: x[1], default=None)
         if best and best[1] >= minloc[industry_of[i]]:
             out[i] = best
@@ -242,8 +256,13 @@ def find_candidates(df, texts: dict, firms, region: Region) -> dict[str, list[di
     vendor_rx = candidates.vendor_rx()
     names = dict(df.select("id", "name").iter_rows())
     sites = dict(df.select("id", "website").iter_rows())
-    per = {i: candidates.extract(t, names.get(i, ""), vendor_rx, sites.get(i, "")) for i, t in texts.items()}
+    per = {i: candidates.extract(t, names.get(i, ""), vendor_rx, sites.get(i, ""), HOME) for i, t in texts.items()}
     freq = candidates.frequency({i: [c for c in cs if not c["vendor"] and c["strength"] != "weak"] for i, cs in per.items()})
+    for other in peer_regions(region):  # a name used by practices in other states counts too
+        f = other / "web_candidates.parquet"
+        if f.exists():
+            for slug_, n in pl.read_parquet(f).filter(~pl.col("vendor") & (pl.col("strength") != "weak")).group_by("slug").agg(pl.col("id").n_unique()).iter_rows():
+                freq[slug_] += n
     rows, flagged = [], {}
     for i, cs in per.items():
         for c in cs:
@@ -264,6 +283,8 @@ def find_candidates(df, texts: dict, firms, region: Region) -> dict[str, list[di
 
 
 def run(region: Region) -> None:
+    global HOME, HOME_NAME
+    HOME, HOME_NAME = region.state, region.name
     path = region.staged / "facilities.parquet"
     df = pl.read_parquet(path)
     # Classification must start from the full list every time: bring back what an earlier run removed,
@@ -291,7 +312,9 @@ def run(region: Region) -> None:
         regs = nppes.match_places(df.filter(pl.col("industry") == "dentist"), pl.read_parquet(paths.SHARED / f"nppes_{region.id}_dental.parquet"), region.id)
         print(f"  NPI registry matches: {len(regs)} dentist places")
     cands = find_candidates(df, texts, firms, region)
-    shared = domain_groups(df, web)
+    peers = [pl.read_parquet(d / "facilities.parquet").select("id", "industry", "website", "address", "zip")
+             for d in peer_regions(region) if (d / "facilities.parquet").exists()]
+    shared = domain_groups(df, web, pl.concat(peers) if peers else None)
     print(f"  shared-domain practices: {len(shared)}")
     res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national, texts.get(r["id"], ""), cands.get(r["id"]), shared.get(r["id"]), regs.get(r["id"])) for r in df.iter_rows(named=True)]
     inherit_from_neighbors(df, res)

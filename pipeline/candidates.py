@@ -79,7 +79,7 @@ def _near_practice(text: str, start: int, end: int, practice: str, window: int =
     return all(w.lower() in ctx for w in words[:3])
 
 
-def extract(text: str, practice: str, vendor_rx, website: str = "") -> list[dict]:
+def extract(text: str, practice: str, vendor_rx, website: str = "", home_state: str = "IL") -> list[dict]:
     """Candidates from one practice's legal/about text: [{name, cue, strength, snippet, vendor}]."""
     own = _tokens(practice)
     seen, out = set(), []
@@ -98,7 +98,7 @@ def extract(text: str, practice: str, vendor_rx, website: str = "") -> list[dict
             # One-word names ("Chicago", "Details") are almost always noise unless they carry a company suffix.
             if rx.pattern.startswith(r"\bContact"):  # "Contact X <address>": real if X is a company or the address is out of state
                 after = text[m.end(): m.end() + 140]
-                out_of_state = any(o.group(1) in STATES and o.group(1) != "IL" for o in re.finditer(r"\b([A-Z]{2})\s+\d{5}\b", after))
+                out_of_state = any(o.group(1) in STATES and o.group(1) != home_state for o in re.finditer(r"\b([A-Z]{2})\s+\d{5}\b", after))
                 if not (out_of_state or re.search(LEGAL_SUFFIX + r"$", name)):
                     strength = "weak"
             if strength != "weak" and len([w for w in name.split() if w.lower() not in {"of", "and", "&", "the"}]) < 2 and not re.search(LEGAL_SUFFIX + r"$", name):

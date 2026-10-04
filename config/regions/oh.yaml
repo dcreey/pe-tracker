@@ -1,0 +1,5 @@
+id: oh
+name: Ohio
+state: OH
+# Initial map view [lon, lat, zoom]
+view: [-82.8, 40.3, 6.6]

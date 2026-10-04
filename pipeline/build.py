@@ -22,7 +22,7 @@ LABELS = {
     "pe": "Private equity-backed", "possible_pe": "Possible PE (review)", "possible_parent": "Possible chain or outside owner (review)", "corporate": "Corporate chain",
     "independent": "Independent", "nonprofit": "Nonprofit / government", "unknown": "Ownership not yet checked",
 }
-COLUMNS = ["id", "industry", "name", "address", "city", "zip", "phone", "lat", "lon", "geo_precision", "status",
+COLUMNS = ["id", "industry", "name", "address", "city", "state", "zip", "phone", "lat", "lon", "geo_precision", "status",
            "parent", "pe_sponsor", "evidence", "profit_status", "size", "size_unit", "rating", "chain",
            "chain_size", "owners", "website", "confidence", "place_confidence", "change_note", "review_lead", "website_source"]
 # Words that describe what a company does, not who it is. The brand is what comes before them:
@@ -30,8 +30,22 @@ COLUMNS = ["id", "industry", "name", "address", "city", "zip", "phone", "lat", "
 GENERIC = set("""healthcare health care senior living group management mgmt operations operating operator services service
 network partners rehab rehabilitation nursing center centers home homes facility facilities investments investment
 properties property realty capital ec opco propco holdings holding of the and""".split())
-def run(region: Region) -> None:
-    df = pl.read_parquet(region.staged / "facilities.parquet")
+def regions_built() -> list[Region]:
+    """Every region config whose staged facilities have been classified (so a state is added by running its steps)."""
+    out = []
+    for cfg in sorted((paths.CONFIG / "regions").glob("*.yaml")):
+        r = Region.load(cfg.stem)
+        f = r.staged / "facilities.parquet"
+        if f.exists() and "status" in pl.read_parquet_schema(f):
+            out.append(r)
+    return out
+
+
+def run(region: Region | None = None) -> None:
+    """Union of every classified region into one dataset (owners and chains span states)."""
+    regions = regions_built()
+    df = pl.concat([pl.read_parquet(r.staged / "facilities.parquet") for r in regions], how="diagonal")
+    region = regions[0]
     placed = df.filter(pl.col("lat").is_not_null())
     out = paths.ensure(paths.OUT / "data")
 
@@ -137,12 +151,12 @@ def run(region: Region) -> None:
             entry["total"] = sum(entry["counts"].values())
         inds.append(entry)
     meta = {
-        "region": {"id": region.id, "name": region.name, "view": list(region.view)},
+        "regions": [{"id": r.id, "name": r.name, "state": r.state, "view": list(r.view)} for r in regions],
         "built": date.today().isoformat(), "industries": inds,
         "statuses": [{"id": s, "label": LABELS[s]} for s in STATUSES],
         "unplaced": df.height - placed.height,
-        "excluded": dict(pl.read_parquet(region.staged / "excluded.parquet").group_by("excluded_reason").len().iter_rows())
-        if (region.staged / "excluded.parquet").exists() else {},
+        "excluded": dict(pl.concat([pl.read_parquet(r.staged / "excluded.parquet") for r in regions if (r.staged / "excluded.parquet").exists()])
+                         .group_by("excluded_reason").len().iter_rows()),
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     print(f"wrote {len(rows)} facilities, {len(entities)} owner/operator entities ({df.height - placed.height} unplaced) to {out}")
