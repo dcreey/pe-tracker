@@ -6,15 +6,16 @@
 "use strict";
 
 const STATUS_COLORS = {
-  pe: "#dc2626", possible_pe: "#f59e0b", possible_parent: "#a855f7", corporate: "#64748b",
+  pe: "#dc2626", possible_pe: "#f59e0b", possible_parent: "#a855f7", local_group: "#0d9488", corporate: "#64748b",
   independent: "#16a34a", nonprofit: "#0ea5e9", unknown: "#a8a29e",
 };
 const STATUS_HELP = {
   pe: "Verified private-equity owner",
   possible_pe: "Name looks like an investment vehicle; unconfirmed",
   possible_parent: "The practice's own legal pages name an outside company that may own or run it; a lead, not a finding",
+  local_group: "Several locations that share a website, registry parent or signer, all in one city or within about 10 miles of each other, with no sign of an outside owner",
 };
-const STATUS_ORDER = ["pe", "possible_pe", "possible_parent", "corporate", "independent", "nonprofit", "unknown"];
+const STATUS_ORDER = ["pe", "possible_pe", "possible_parent", "local_group", "corporate", "independent", "nonprofit", "unknown"];
 const LIST_LIMIT = 60;
 const DETAIL_ZOOM = 8;  // below this: ZIP-area circles from overview.json; at or above: facilities from the area files
 
@@ -421,7 +422,8 @@ async function openOwner(e) {
 const STATUS_DEFS = {
   pe: "A person has reviewed the evidence and confirmed a private-equity sponsor. (None yet.)",
   possible_pe: "Evidence points to private equity but has not been reviewed: a known or reported sponsor from our research list, or an owner that tells CMS it is a private equity company.",
-  possible_parent: "A lead that the practice belongs to a chain or has an outside owner: it shares a website with other locations, its own legal pages name another company, or the national provider registry shows a parent or out-of-state office. Check the evidence line.",
+  possible_parent: "A lead that the practice belongs to a chain or has an outside owner: it shares a website, registry parent or signer with locations spread over several cities, its own legal pages name another company, or the national provider registry shows an out-of-state office. Check the evidence line.",
+  local_group: "A small local group: several locations that share a website, registry parent or signer but all sit in one city or within about 10 miles of each other, with no sign of an outside owner. Typical of a dentist or vet with a few nearby offices.",
   corporate: "Part of a known multi-location chain or operator, with no private-equity sponsor established.",
   independent: "No chain, parent or outside owner found. For dentists and vets this is low confidence (absence of evidence, not proof).",
   nonprofit: "Listed by CMS as a nonprofit or government operator.",

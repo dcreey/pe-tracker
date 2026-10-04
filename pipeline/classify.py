@@ -28,7 +28,7 @@ from .names import slug
 from .region import Region
 
 HOME, HOME_NAME = "IL", "Illinois"  # set per region in run(); used for out-of-state checks and wording
-STATUSES = ["pe", "possible_pe", "possible_parent", "corporate", "independent", "nonprofit", "unknown"]
+STATUSES = ["pe", "possible_pe", "possible_parent", "local_group", "corporate", "independent", "nonprofit", "unknown"]
 CMS_ENRICHED = {"nursing_home", "dialysis", "hospice", "home_health"}  # the source itself tells us chain / owners
 OWNER_FILE = {"hospice", "home_health"}  # ownership comes from PECOS owner records (no chain field)
 SCRAPED = {"dentist", "veterinarian"}  # ownership comes from the practice's own website
@@ -62,6 +62,7 @@ def _snippet(text: str, m: re.Match, pad: int = 90) -> str:
 
 def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str = "", cands: list | None = None, shared: tuple | None = None, reg: dict | None = None) -> dict:
     res = _classify(r, web, firms, weak, skip, national, text, cands or [], shared, reg)
+    res.setdefault("group_key", "")  # which group (shared website, registry parent, named company...) a status came from; known chains stay ""
     leads = [l.split("|", 1)[1] if re.match(r"^[A-Z]{2}\|", l) else l for l in (web.get("leads") or [])
              if not l.startswith(f"{HOME}|")] if web else []
     res["review_lead"] = " | ".join(leads[:3])[:300] if leads and res["status"] in ("independent", "unknown", "corporate", "possible_parent") else ""
@@ -101,12 +102,12 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
                 return hit
         if shared:  # same website as other practices at different addresses: a multi-location group
             dom, n = shared
-            return {"status": "possible_parent", "parent": dom, "pe_sponsor": None, "confidence": "medium" if n >= 3 else "low",
+            return {"group_key": f"domain:{dom}", "status": "possible_parent", "parent": dom, "pe_sponsor": None, "confidence": "medium" if n >= 3 else "low",
                     "evidence": f"Shares the website {dom} with {n - 1} other location{'s' if n > 2 else ''}: possibly part of a chain or group (not on our chain list; unreviewed)"}
         if cands:  # a name we have never seen, but the practice's own legal pages tie it to the practice
             c = cands[0]
             n = c["places"]
-            return {"status": "possible_parent", "parent": c["name"], "pe_sponsor": None,
+            return {"group_key": f"cand:{slug(c['name'])}", "status": "possible_parent", "parent": c["name"], "pe_sponsor": None,
                     "confidence": "medium" if c["strength"] == "strong" and n >= 2 else "low",
                     "evidence": f"Practice pages say “{c['snippet']}”: possible outside owner “{c['name']}” (named on {n} practice{'s' if n != 1 else ''}; not on our chain list, unreviewed)"}
         if web and web["scrape_status"] in ("ok", "wayback"):
@@ -145,10 +146,10 @@ def _registry(reg: dict) -> dict | None:
         return None
     npi = reg["npi"]
     if reg["parent"] and reg["parent_n"] >= 2:
-        return {"status": "possible_parent", "parent": reg["parent"].title(), "pe_sponsor": None, "confidence": "medium",
+        return {"group_key": f"npiparent:{reg['parent'].upper()}", "status": "possible_parent", "parent": reg["parent"].title(), "pe_sponsor": None, "confidence": "medium",
                 "evidence": f"Registry (NPI {npi}) lists this practice as part of “{reg['parent']}”, which has {reg['parent_n']} {HOME_NAME} dental registrations; unreviewed"}
     if reg.get("affiliation"):
-        return {"status": "possible_parent", "parent": reg["affiliation"].title(), "pe_sponsor": None, "confidence": "medium",
+        return {"group_key": f"affil:{reg['affiliation'].upper()}", "status": "possible_parent", "parent": reg["affiliation"].title(), "pe_sponsor": None, "confidence": "medium",
                 "evidence": f"Registry (NPI {npi}) lists an affiliation with “{reg['affiliation']}”; unreviewed"}
     if reg.get("primary_state") and reg["primary_state"] != HOME and reg.get("il_n", 0) >= 2:
         return {"status": "possible_parent", "parent": f"Out-of-state registrant ({reg['primary_state']})", "pe_sponsor": None, "confidence": "medium",
@@ -159,14 +160,14 @@ def _registry(reg: dict) -> dict | None:
                 "evidence": f"Registry (NPI {npi}) gives a mailing address in {reg['mail_city'].title()}, {reg['mail_state']}"
                             + (f", shared by {reg['mail_n']} {HOME_NAME} practices" if reg["mail_n"] >= 2 else "") + ": a possible corporate office; unreviewed"}
     if reg.get("ep_domain"):
-        return {"status": "possible_parent", "parent": f"Shared registry messaging domain ({reg['ep_domain']})", "pe_sponsor": None, "confidence": "low",
+        return {"group_key": f"ep:{reg['ep_domain']}", "status": "possible_parent", "parent": f"Shared registry messaging domain ({reg['ep_domain']})", "pe_sponsor": None, "confidence": "low",
                 "evidence": f"Registry (NPI {npi}): its secure-messaging address is on {reg['ep_domain']}, shared by {reg['ep_n']} dental registrations (a group, or a shared software vendor); unreviewed"}
     owner_like = re.search(r"owner|dentist|dds|dmd|president|ceo|partner|member|principal|doctor|\bmd\b|secretary|treasurer", reg["ao_title"] or "", re.I)
     # An owner running 3-9 offices signs for all of them: that's a local group. Staff signing for
     # many practices (manager, coordinator) or any group of 10+ points to a management company.
     if reg["ao_n"] >= 10 or (reg["ao_n"] >= 3 and not owner_like):
         title = (reg["ao_title"] or "an official").title()
-        return {"status": "possible_parent", "parent": f"Shared registry official ({reg['ao_n']} practices)", "pe_sponsor": None, "confidence": "low",
+        return {"group_key": f"ao:{reg.get('ao_key', '')}" if reg.get("ao_key") else "", "status": "possible_parent", "parent": f"Shared registry official ({reg['ao_n']} practices)", "pe_sponsor": None, "confidence": "low",
                 "evidence": f"Registry (NPI {npi}): the authorized official ({title}) is the same person for {reg['ao_n']} {HOME_NAME} dental practices, so these form a group (could be locally owned); unreviewed"}
     return None
 
@@ -239,7 +240,7 @@ def inherit_from_neighbors(df, res: list[dict]) -> int:
             nb = next((j for j in index.get(k, []) if j != i and res[j]["status"] in flagged), None)
             if nb is not None:
                 what = "phone number" if k.startswith("p:") else "street address"
-                res[i] = {"status": "possible_parent", "parent": res[nb]["parent"], "pe_sponsor": None, "confidence": "low",
+                res[i] = {"group_key": res[nb].get("group_key", ""), "status": "possible_parent", "parent": res[nb]["parent"], "pe_sponsor": None, "confidence": "low",
                           "evidence": f"Same {what} as “{rows[nb]['name']}”, which is flagged ({res[nb]['status'].replace('_', ' ')}: {res[nb]['evidence'][:140]}); inherited, unreviewed",
                           "review_lead": ""}
                 n += 1
@@ -289,7 +290,7 @@ def run(region: Region) -> None:
     df = pl.read_parquet(path)
     # Classification must start from the full list every time: bring back what an earlier run removed,
     # and drop earlier classification columns, so reruns (and rule changes) are idempotent.
-    df = df.drop([c for c in ("status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead", "closure_note") if c in df.columns])
+    df = df.drop([c for c in ("status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead", "closure_note", "group_key") if c in df.columns])
     ex_path = region.staged / "excluded.parquet"
     if ex_path.exists():
         back = pl.read_parquet(ex_path).drop("excluded_reason", strict=False)
@@ -325,7 +326,7 @@ def run(region: Region) -> None:
     for r, out in zip(scraped_rows, res):
         out["closure_note"] = closure.note(r, web.get(r["id"]), texts.get(r["id"], ""), dns, r["id"] in regs) if r["industry"] in SCRAPED else ""
     print(f"  possibly closed: {sum(1 for o in res if o['closure_note'])} places")
-    new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead", "closure_note"]
+    new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead", "closure_note", "group_key"]
     df = df.select([c for c in df.columns if c not in new]).hstack(pl.DataFrame(res, schema={c: pl.String for c in new}))
     df.write_parquet(path)
     print(df.group_by("industry", "status").len().sort("industry", "status"))

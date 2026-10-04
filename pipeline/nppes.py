@@ -10,6 +10,7 @@ one official, mailing address or parent.
 Veterinarians are not covered: NPPES enumerates human health care providers.
 """
 
+import hashlib
 import re
 
 import duckdb
@@ -175,7 +176,7 @@ def match_places(places: pl.DataFrame, n: pl.DataFrame, region_id: str = "il") -
             ao = ((r["ao_last"] or "").upper(), (r["ao_first"] or "").upper())
             doms = [d for d, s_ in dom_npis.items() if r["npi"] in s_ and 3 <= len(s_) < 25]
             out[p["id"]] = {
-                "kind": "org", "npi": r["npi"], "org_name": r["org_name"], "ao_title": r["ao_title"], "ao_n": ao_n.get(ao, 1) if r["ao_last"] else 1,
+                "kind": "org", "npi": r["npi"], "ao_key": hashlib.sha1(("|".join(ao)).encode()).hexdigest()[:10] if r["ao_last"] else "", "org_name": r["org_name"], "ao_title": r["ao_title"], "ao_n": ao_n.get(ao, 1) if r["ao_last"] else 1,
                 "parent": r["parent_lbn"], "parent_n": parent_n.get((r["parent_lbn"] or "").upper(), 0),
                 "mail_state": r["mail_state"], "mail_city": r["mail_city"],
                 "mail_n": mail_n.get((street_key(r["mail_address"] or "", ""), r["mail_state"]), 1),

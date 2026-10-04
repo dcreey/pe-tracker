@@ -123,6 +123,7 @@
         <li><b>A name on its legal pages:</b> a company that the practice's own terms or privacy policy says owns, operates or manages it, or that is the legal contact, even if we have never seen the name before. These are kept as leads and flagged "possible", not thrown away.</li>
         <li><b>The NPI registry (dentists):</b> a named parent organization, a head office outside the state, a mailing address out of state, or the same signer for many practices. A dentist who signs as owner for a few offices is treated as a local group, not flagged.</li>
         <li><b>Neighbors:</b> an unresolved place at the same phone number or street address as a flagged practice inherits that lead.</li>
+        <li><b>Local groups are separated from chains.</b> Places that share a website, registry parent or signer are a <i>local group</i> when all their locations sit in one city or within about 10 miles of each other (our stand-in for "same township", since the data has cities but no township boundaries). Wider groups stay "possible chain or outside owner". Known chains and anything linked to private equity are never treated as local. The distance is a setting in <code>config/grouping.yaml</code>.</li>
         <li><b>Parent and child companies:</b> an owner company is shown under a parent only when it shares the parent's brand name and at least half of its facilities are the parent's. The card then reads "owned through".</li>
       </ul>
 

@@ -1,0 +1,5 @@
+# Local groups vs chains. A group of practices that share a website, registry parent, signer or named company
+# is a *local group* when all its locations sit in one city, or within this many miles of each other (a stand-in
+# for "same township": the data has city names but no township boundaries). Anything wider stays a possible
+# chain / outside owner. Known chains and PE-linked entries are never treated as local.
+local_group_max_miles: 10

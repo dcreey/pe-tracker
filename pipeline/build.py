@@ -10,6 +10,7 @@
 """
 
 import json
+import math
 import re
 from datetime import date
 
@@ -23,7 +24,8 @@ from .names import pretty, slug
 from .region import Region, industries
 
 LABELS = {
-    "pe": "Private equity-backed", "possible_pe": "Possible PE (review)", "possible_parent": "Possible chain or outside owner (review)", "corporate": "Corporate chain",
+    "pe": "Private equity-backed", "possible_pe": "Possible PE (review)", "possible_parent": "Possible chain or outside owner (review)",
+    "local_group": "Local group (one city or area)", "corporate": "Corporate chain",
     "independent": "Independent", "nonprofit": "Nonprofit / government", "unknown": "Ownership not yet checked",
 }
 COLUMNS = ["id", "industry", "name", "address", "city", "state", "zip", "phone", "lat", "lon", "geo_precision", "status",
@@ -34,6 +36,48 @@ COLUMNS = ["id", "industry", "name", "address", "city", "state", "zip", "phone",
 GENERIC = set("""healthcare health care senior living group management mgmt operations operating operator services service
 network partners rehab rehabilitation nursing center centers home homes facility facilities investments investment
 properties property realty capital ec opco propco holdings holding of the and""".split())
+BASIS = {"domain": "a website", "ao": "one registry signer", "npiparent": "a registry parent organization",
+         "cand": "a company named on their legal pages", "ep": "a registry messaging domain", "affil": "a registry affiliation"}
+
+
+def _miles(la0, lo0, la1, lo1) -> float:
+    r = math.pi / 180
+    h = math.sin((la1 - la0) * r / 2) ** 2 + math.cos(la0 * r) * math.cos(la1 * r) * math.sin((lo1 - lo0) * r / 2) ** 2
+    return 3958.8 * 2 * math.asin(math.sqrt(h))
+
+
+def relabel_local_groups(df: pl.DataFrame) -> pl.DataFrame:
+    """Split "possible chain or outside owner" in two. A group (places sharing a website, registry parent, signer
+    or named company; see group_key) whose open locations all sit in one city, or within local_group_max_miles of
+    each other, is a LOCAL GROUP; wider ones stay possible chains. Footprints are measured across every loaded
+    state. Only the possible-chain bucket is relabeled: known chains and PE-linked entries are outside owners."""
+    max_miles = yaml.safe_load((paths.CONFIG / "grouping.yaml").read_text())["local_group_max_miles"]
+    if "group_key" not in df.columns:
+        return df
+    live = df.filter((pl.col("group_key").fill_null("") != "") & (pl.col("closure_note").fill_null("") == "") & pl.col("lat").is_not_null())
+    local: dict[str, tuple[int, str, float]] = {}
+    for key, n, cities, city, la0, la1, lo0, lo1 in live.group_by("group_key").agg(
+            pl.len().alias("n"), pl.col("city").str.to_lowercase().n_unique().alias("ncities"), pl.col("city").first().alias("city0"),
+            pl.col("lat").min().alias("a"), pl.col("lat").max().alias("b"), pl.col("lon").min().alias("c"), pl.col("lon").max().alias("d")).iter_rows():
+        span = _miles(la0, lo0, la1, lo1)
+        if n >= 2 and (cities == 1 or span <= max_miles):
+            local[key] = (n, city if cities == 1 else "", span)
+    if not local:
+        return df
+    out_status, out_evidence = [], []
+    for key, status, evidence, closed in df.select("group_key", "status", "evidence", "closure_note").iter_rows():
+        if status == "possible_parent" and key in local and not closed:  # closed places aren't in the footprint, so leave them alone
+            n, city, span = local[key]
+            where = f"in {city.title()}" if city else f"within about {max(1, round(span))} miles of each other"
+            out_status.append("local_group")
+            out_evidence.append(f"{n} locations that share {BASIS.get(key.split(':', 1)[0], 'a group')} are all {where}: a local group, with no sign of an outside owner. ({evidence})")
+        else:
+            out_status.append(status)
+            out_evidence.append(evidence)
+    print(f"  local groups: {sum(1 for a, b in zip(out_status, df['status']) if a != b)} places in {len(local)} groups")
+    return df.with_columns(pl.Series("status", out_status), pl.Series("evidence", out_evidence))
+
+
 def regions_built() -> list[Region]:
     """Every region config whose staged facilities have been classified (so a state is added by running its steps)."""
     out = []
@@ -50,6 +94,7 @@ def run(region: Region | None = None) -> None:
     regions = regions_built()
     df = pl.concat([pl.read_parquet(r.staged / "facilities.parquet") for r in regions], how="diagonal")
     region = regions[0]
+    df = relabel_local_groups(df)
     placed = df.filter(pl.col("lat").is_not_null())
     out = paths.ensure(paths.OUT / "data")
 
