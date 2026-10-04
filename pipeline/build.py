@@ -12,7 +12,7 @@
 import json
 import math
 import re
-from datetime import date
+from datetime import date, datetime
 
 import polars as pl
 import yaml
@@ -244,7 +244,7 @@ def run(region: Region | None = None) -> None:
                     "bounds": [[min(x["lat"] for x in rows if x["state"] == r.state), min(x["lon"] for x in rows if x["state"] == r.state)],
                                [max(x["lat"] for x in rows if x["state"] == r.state), max(x["lon"] for x in rows if x["state"] == r.state)]]}
                    for r in regions],
-        "built": date.today().isoformat(), "industries": inds,
+        "built": date.today().isoformat(), "version": datetime.now().strftime("%Y%m%d%H%M%S"),  # cache-buster for every other data file "industries": inds,
         "statuses": [{"id": s, "label": LABELS[s]} for s in STATUSES],
         "bounds": [[min(lats), min(lons)], [max(lats), max(lons)]],  # (south, west), (north, east): sizes the self-hosted basemap
         "unplaced": df.height - placed.height,

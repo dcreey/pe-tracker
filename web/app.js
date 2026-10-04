@@ -25,15 +25,19 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), states: new Set(), showClosed: false, selected: null, owner: null, aboutOpen: false, lastHash: "", zips: {}, zip: "", dist: 0, zipCenter: null, ready: false, initial: null, q: "", map: null, mapReady: false, byId: new Map(),
   overview: {}, shards: new Map(), loading: new Set(), ownersPromise: null, selectedZ3: "", ownerHits: [] };
 
+const dataUrl = (name) => `data/${name}?v=${state.meta.version}`;
+
 async function main() {
   state.initial = urlParams();  // the link as opened; the URL is not rewritten until the map is ready
-  const [meta, overview, zips] = await Promise.all([
-    fetch("data/meta.json").then((r) => r.json()),
-    fetch("data/overview.json").then((r) => r.json()),
-    fetch("data/zips.json").then((r) => r.json()).catch(() => ({})),
+  // meta.json always revalidates; it carries the build version, which every other data file is requested with, so a
+  // rebuild is never served as new app + old cached data.
+  const meta = await fetch("data/meta.json", { cache: "no-cache" }).then((r) => r.json());
+  state.meta = meta;
+  const [overview, zips] = await Promise.all([
+    fetch(dataUrl("overview.json")).then((r) => r.json()),
+    fetch(dataUrl("zips.json")).then((r) => r.json()).catch(() => ({})),
   ]);
   state.zips = zips;
-  state.meta = meta;
   state.overview = overview;
   state.industries.add(defaultIndustry(meta));
   meta.statuses.forEach((s) => state.statuses.add(s.id));
@@ -241,7 +245,7 @@ async function loadShards(zs) {
   todo.forEach((z) => state.loading.add(z));
   await Promise.all(todo.map(async (z) => {
     let rows = [];
-    try { rows = await fetch(`data/z3/${z}.json`).then((r) => r.json()); } catch { /* an area that fails to load just stays empty */ }
+    try { rows = await fetch(dataUrl(`z3/${z}.json`)).then((r) => r.json()); } catch { /* an area that fails to load just stays empty */ }
     state.shards.set(z, rows);
     rows.forEach((r) => state.byId.set(r.id, r));
     state.loading.delete(z);
@@ -267,7 +271,7 @@ async function refreshArea() {  // called when the map stops moving
   update();
 }
 
-const ensureOwners = () => (state.ownersPromise ??= fetch("data/owners.json").then((r) => r.json()).then((o) => { state.owners = o; return o; }));
+const ensureOwners = () => (state.ownersPromise ??= fetch(dataUrl("owners.json")).then((r) => r.json()).then((o) => { state.owners = o; return o; }));
 
 // Open a facility by id: fetch its area file and the owners first if they are not loaded yet.
 async function openFacility(id, z3, fly) {
