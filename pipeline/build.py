@@ -244,7 +244,8 @@ def run(region: Region | None = None) -> None:
                     "bounds": [[min(x["lat"] for x in rows if x["state"] == r.state), min(x["lon"] for x in rows if x["state"] == r.state)],
                                [max(x["lat"] for x in rows if x["state"] == r.state), max(x["lon"] for x in rows if x["state"] == r.state)]]}
                    for r in regions],
-        "built": date.today().isoformat(), "version": datetime.now().strftime("%Y%m%d%H%M%S"),  # cache-buster for every other data file "industries": inds,
+        "built": date.today().isoformat(), "industries": inds,
+        "version": datetime.now().strftime("%Y%m%d%H%M%S"),  # cache-buster: every other data file is requested with it
         "statuses": [{"id": s, "label": LABELS[s]} for s in STATUSES],
         "bounds": [[min(lats), min(lons)], [max(lats), max(lons)]],  # (south, west), (north, east): sizes the self-hosted basemap
         "unplaced": df.height - placed.height,
@@ -252,5 +253,9 @@ def run(region: Region | None = None) -> None:
         "excluded": dict(pl.concat([pl.read_parquet(r.staged / "excluded.parquet") for r in regions if (r.staged / "excluded.parquet").exists()])
                          .group_by("excluded_reason").len().iter_rows()),
     }
+    # The site cannot start without these; refuse to write (and later publish) a meta file missing any of them.
+    missing = {"regions", "industries", "statuses", "version", "built", "bounds"} - meta.keys()
+    assert not missing, f"meta.json is missing {sorted(missing)}"
+    assert meta["industries"] and meta["statuses"] and meta["regions"], "meta.json has an empty industries/statuses/regions list"
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     print(f"wrote {len(rows)} facilities, {len(entities)} owner/operator entities ({df.height - placed.height} unplaced) to {out}")
