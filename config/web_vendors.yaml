@@ -11,3 +11,4 @@ vendors:
   - "dental\\s*society|veterinary\\s*medical\\s*association|\\bsociety\\b|association|academy|fraternity|institute|\\bboard\\b|council|foundation|\\bcollege\\b|universit|\\bschool\\b"
   - "chamber|rotary|lions\\s*club|\\bclub\\b|committee|marching|study\\s*group|\\bagency\\b|marketing|\\bmedia\\b|digital|web\\s*design|studio|aaoms|acoms|\\boms\\b|\\bdso\\b\\s*(?:summit|conference)|\\bserver"
   - "viviosites|vizisites|patientup|smileset|internetbrands|teaminternet|mydentalmail|domain\\.com|above\\.com|prodigy|ymail|vetmatrix|petiq|ofsi\\.(?:com|org)|ampcorporate|webster\\.dental"
+  - "rvo\\s*health|touchpoint\\s*communications|\\bd4c\\b|^(?:dds|dmd|dvm)\\b[ ,.]*(?:l\\.?l\\.?c|p\\.?c|inc|ltd)?\\.?$"

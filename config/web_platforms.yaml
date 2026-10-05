@@ -3,6 +3,11 @@
 # (and with 2+ distinct street addresses) flags the practices as a possible chain.
 # Add a domain here when you review a flagged one and it turns out to be a platform.
 platforms:
+  - advocatehealth.com  # hospital doctor directory (physician profile pages)
+  - uhhospitals.org  # hospital doctor directory
+  - wellness.com  # listing directory
+  - emergencydentalservice.com  # emergency-dentist referral directory
+  - edan.io  # veterinary website platform
   - hub.biz
   - placeweb.site
   - business.site

@@ -189,7 +189,7 @@ def _registry(reg: dict) -> dict | None:
                 "confidence": "low" if reg["mail_n"] < 3 else "medium",
                 "evidence": f"Registry (NPI {npi}) gives a mailing address in {reg['mail_city'].title()}, {reg['mail_state']}"
                             + (f", shared by {reg['mail_n']} {HOME_NAME} practices" if reg["mail_n"] >= 2 else "") + ": a possible corporate office; unreviewed"}
-    if reg.get("ep_domain"):
+    if reg.get("ep_domain") and reg["ep_domain"].lower() not in candidates.FREE_MAIL:  # a shared free-mail address is not an owner
         return {"group_key": f"ep:{reg['ep_domain']}", "status": "possible_parent", "parent": f"Shared registry messaging domain ({reg['ep_domain']})", "pe_sponsor": None, "confidence": "low",
                 "evidence": f"Registry (NPI {npi}): its secure-messaging address is on {reg['ep_domain']}, shared by {reg['ep_n']} dental registrations (a group, or a shared software vendor); unreviewed"}
     owner_like = re.search(r"owner|dentist|dds|dmd|president|ceo|partner|member|principal|doctor|\bmd\b|secretary|treasurer", reg["ao_title"] or "", re.I)

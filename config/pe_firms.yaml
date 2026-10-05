@@ -8,6 +8,82 @@
 # `suspected_pe: true` (believed PE-backed, sponsor not yet identified), which gives "possible_pe". Matching runs over a place's name, brand, CMS chain /
 # owner names, and (dentists, vets) text signals and outbound-link domains scraped from its website.
 firms:
+  - match: "vip\\s*petcare|vet\\s*iq|petvet\\s*vaccination"
+    parent: "VIP Petcare (PetIQ / VetIQ Petcare)"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "VIP Petcare, the veterinary services arm of PetIQ (including its VetIQ Petcare and PetVet Vaccination Clinic brands), was owned by Bansk Group, a private investment firm, after Bansk bought PetIQ in 2024. In May 2026 Bansk sold the veterinary services business to Tractor Supply Company, a public retailer. It was PE-backed until then; we do not label it PE-backed now. Note this is a different business from PetVet Care Centers, which KKR owns."
+      sources:
+        - {title: "Pulse 2: PetIQ veterinary services business sold to Tractor Supply", url: "https://pulse2.com/bansk-group-petiq-veterinary-services-business-sold-to-tractor-supply-company/"}
+        - {title: "William Blair: VIP Petcare and Tractor Supply transaction", url: "https://www.williamblair.com/News/VIP-Petcare-and-Tractor-Supply-Company-Transaction"}
+  - match: "good\\s*vets"
+    parent: "GoodVets"
+    sponsor: "SkyKnight Capital and General Atlantic"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "GoodVets (founded 2016) partners with veterinarians to build care centers in large metro areas. SkyKnight Capital, a private equity firm, made a growth investment, and General Atlantic, a growth equity firm, announced a strategic growth investment in September 2023 alongside SkyKnight. The size of each stake is not public."
+      sources:
+        - {title: "General Atlantic: GoodVets growth investment (2023)", url: "https://www.generalatlantic.com/media-article/goodvets-announces-strategic-growth-investment-from-general-atlantic-to-fuel-continued-expansion-of-leading-veterinary-care-platform/"}
+        - {title: "PrivSource: SkyKnight Capital growth investment in GoodVets", url: "https://www.privsource.com/acquisitions/deal/ArSZZG"}
+  - match: "care\\s*vet\\b|\\bcarevet\\b"
+    parent: "CareVet"
+    sponsor: "Compass Group Equity Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "CareVet, a St. Louis veterinary practice group founded in 2018, is backed by the private equity firm Compass Group Equity Partners, which launched the platform that year. A lender, Comvest Credit Partners, upsized its credit facility to $228 million in 2022; it is a lender, not an owner."
+      sources:
+        - {title: "Comvest: upsized credit facility for CareVet (2022)", url: "https://comvest.com/comvest-credit-partners-announces-upsize-of-credit-facility-for-carevet-to-support-companys-continued-growth/"}
+        - {title: "Legal Clarity: who owns CareVet", url: "https://legalclarity.org/who-owns-carevet-private-equity-backers-and-founders/"}
+  - match: "smile\\s*obsession"
+    parent: "Smile Obsession Dental"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "A privately owned Illinois dental group of about 17 offices, reported to be owned by its founder, Dr. Viren Patel, with no outside investors. It has grown quickly by buying individual practices (for example Achieve Dental in Orland Park and Discover Dental of Woodridge)."
+      sources:
+        - {title: "Newswire: Smile Obsession acquires sixth location", url: "https://www.newswire.com/view/content/smile-obsession-dental-acquires-sixth-location-in-illinois-announces-21660288"}
+        - {title: "Becker's Dental: Illinois dental group acquires 3-dentist practice", url: "https://www.beckersdental.com/dentists/illinois-dental-group-acquires-3-dentist-practice/"}
+  - match: "webster\\s*dental\\s*care|webdentalchicago"
+    parent: "Webster Dental Care"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "A Chicago-based dental group described as dentist-owned, founded by Steven Rempas, DDS. It is not the same as the Webster-branded practices in Delaware that Dental Care Alliance bought in 2023. We found no investor in the Illinois company."
+      sources:
+        - {title: "Becker's Dental: consulting firm labels Chicago DSO as 'strategic buy'", url: "https://www.beckersdental.com/?p=3211"}
+  - match: "orthodontic\\s*experts|orthodonticexprts"
+    parent: "Orthodontic Experts"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "A multi-location orthodontic group headquartered in Des Plaines, Illinois, founded in 2012 by Dr. Yaroslav Yarmolyuk, who is its president. We found no investor or outside owner. This is an absence-of-evidence finding."
+      sources:
+        - {title: "Built In Chicago: Orthodontic Experts Ltd", url: "https://www.builtinchicago.org/company/orthodontic-experts-ltd"}
+        - {title: "Daily Herald: Orthodontic Experts Skokie", url: "https://www.dailyherald.com/20220518/submitted-content/this-is-where-dream-smiles-are-made-orthodontic-experts-skokie/"}
+  - match: "great\\s*expressions|immedia\\s*dent|dental\\s*services\\s*of\\s*ohio"
+    parent: "Great Expressions Dental Centers"
+    sponsor: "Roark Capital Group"
+    reviewed: false
+    note: "Great Expressions Dental Centers was acquired by the private equity firm Roark Capital Group in September 2016 (one source). It bought Immediadent and its 28 practices in 2014, so Immediadent / Dental Services of Ohio practices roll up here. One source claimed Aspen Dental bought Great Expressions in 2020; our search did not confirm that."
+  - match: "dentologie"
+    parent: "Dentologie"
+    sponsor: "Beringea"
+    reviewed: false
+    note: "Dentologie, a Chicago urban dental group founded in 2012, raised about $24 million in growth funding in August 2023 from Beringea (private equity), C&S Family Capital and others; Warburg Pincus is also listed as an investor by one directory. Whether any investor controls it is unconfirmed."
+  - match: "redwood\\s*mso"
+    parent: "Redwood MSO"
+    suspected_pe: true
+    reviewed: false
+    note: "Practices name Redwood MSO, LLC in their privacy notices. A Michigan group, Redwood Dental Group, was recapitalized by the private equity firm Silver Oak Services Partners in 2017; we have not confirmed that this Redwood MSO is the same company."
   - match: "ah\\s*dynasty|embassy\\s*healthcare\\s*holdings"
     parent: Embassy Healthcare
     sponsor: "AH Dynasty LLC (self-reported private equity company)"
