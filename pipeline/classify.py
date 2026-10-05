@@ -308,6 +308,8 @@ def run(region: Region) -> None:
     df, excluded = relevance.filter_places(df, {i: t for i, t in texts.items()}, protect)
     excluded.write_parquet(region.staged / "excluded.parquet")
     print(f"  removed {excluded.height} non-clinic listings: " + ", ".join(f"{r} {n}" for r, n in excluded.group_by("excluded_reason").len().iter_rows()) if excluded.height else "  removed 0 non-clinic listings")
+    stale = closure.stale_duplicates([r for r in df.iter_rows(named=True) if r["industry"] in SCRAPED], texts)
+    print(f"  old/duplicate listings (same phone + name, website shows one address): {len(stale)}")
     regs = {}
     if (paths.SHARED / f"nppes_{region.id}_dental.parquet").exists():
         regs = nppes.match_places(df.filter(pl.col("industry") == "dentist"), pl.read_parquet(paths.SHARED / f"nppes_{region.id}_dental.parquet"), region.id)
@@ -315,7 +317,7 @@ def run(region: Region) -> None:
     cands = find_candidates(df, texts, firms, region)
     peers = [pl.read_parquet(d / "facilities.parquet").select("id", "industry", "website", "address", "zip")
              for d in peer_regions(region) if (d / "facilities.parquet").exists()]
-    shared = domain_groups(df, web, pl.concat(peers) if peers else None)
+    shared = domain_groups(df.filter(~pl.col("id").is_in(list(stale))), web, pl.concat(peers) if peers else None)
     print(f"  shared-domain practices: {len(shared)}")
     res = [classify_row(r, web.get(r["id"]), firms, weak, skip, national, texts.get(r["id"], ""), cands.get(r["id"]), shared.get(r["id"]), regs.get(r["id"])) for r in df.iter_rows(named=True)]
     inherit_from_neighbors(df, res)
@@ -324,7 +326,7 @@ def run(region: Region) -> None:
     dns = closure.dns_dead({closure._host(r["website"]) for r in scraped_rows
                             if r["industry"] in SCRAPED and r["website"] and (web.get(r["id"]) or {}).get("scrape_status") == "failed"})
     for r, out in zip(scraped_rows, res):
-        out["closure_note"] = closure.note(r, web.get(r["id"]), texts.get(r["id"], ""), dns, r["id"] in regs) if r["industry"] in SCRAPED else ""
+        out["closure_note"] = (closure.note(r, web.get(r["id"]), texts.get(r["id"], ""), dns, r["id"] in regs) or stale.get(r["id"], "")) if r["industry"] in SCRAPED else ""
     print(f"  possibly closed: {sum(1 for o in res if o['closure_note'])} places")
     new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead", "closure_note", "group_key"]
     df = df.select([c for c in df.columns if c not in new]).hstack(pl.DataFrame(res, schema={c: pl.String for c in new}))

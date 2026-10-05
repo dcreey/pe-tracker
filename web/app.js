@@ -199,7 +199,7 @@ function renderSummary(detail, counts, shown, base, hidden, areas) {
     .map((s) => `<i style="width:${(counts[s.id] / total) * 100}%;background:${STATUS_COLORS[s.id]}" title="${esc(s.label)}: ${counts[s.id]}"></i>`).join("");
   const flagged = (counts.pe ?? 0) + (counts.possible_pe ?? 0);
   const loading = state.loading.size ? " · loading…" : "";
-  const closed = hidden ? `<div>${hidden.toLocaleString()} possibly closed hidden</div>` : "";
+  const closed = hidden ? `<div>${hidden.toLocaleString()} possibly closed or moved hidden</div>` : "";
   if (!sum) { $("summary").textContent = detail ? `No facilities in view match these filters${loading}.` : "No facilities match these filters."; return; }
   $("summary").innerHTML = detail
     ? `<b>${shown.length.toLocaleString()}</b> of ${base.length.toLocaleString()} facilities in view · <b>${flagged}</b> flagged as PE or possible PE (${Math.round((flagged / total) * 100)}%)${loading}<div class="bar">${bar}</div>${closed}`
@@ -300,7 +300,7 @@ function openCard(r, fly) {
     ["Profit status", r.profit_status],
     r.geo_precision === "zip" && ["Map pin", "Approximate (ZIP centroid)"],
     r.place_confidence != null && r.place_confidence < 0.5 && ["Listing", "Low-confidence listing (the business may have closed, moved or been renamed)"],
-    r.closure_note && ["May have closed", r.closure_note],
+    r.closure_note && ["May have closed or moved", r.closure_note],
     r.change_note && ["Recent change", r.change_note],
     r.review_lead && ["Review lead", `Legal pages give a contact outside this practice's state: “${r.review_lead}”`],
   ].filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("") + websiteRow(r);
