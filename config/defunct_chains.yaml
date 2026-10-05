@@ -1,0 +1,5 @@
+# Chains that have shut down all locations. A place whose name or website matches is flagged
+# "may have closed" (hidden by default). Add only chains with public reports of a full shutdown.
+defunct:
+  - match: "smile\\s*direct\\s*club|smiledirectclub"
+    note: "SmileDirectClub, the teledentistry chain, wound down and stopped operating in late 2023."

@@ -20,7 +20,7 @@ from . import paths
 
 # Statements about the business closing (not "closed on Sundays"); a retired partner is not a closure.
 CLOSED_RX = re.compile(r"permanently closed|has permanently closed|we (?:have )?permanently closed|no longer in business|out of business|"
-                       r"closed (?:its|our) doors|ceased operations|has ceased operating|we (?:have )?closed (?:our|the) (?:practice|clinic|office|doors)|"
+                       r"closed our doors|ceased operations|has ceased operating|we (?:have )?closed (?:our|the) (?:practice|clinic|office|doors)|"
                        r"this (?:practice|clinic|location|office) (?:is|has been) (?:now )?closed", re.I)
 PARKED_TEXT_RX = re.compile(r"domain (?:is )?(?:for sale|may be for sale|has expired)|buy this domain|this domain (?:is parked|has expired)|"
                             r"hugedomains|sedoparking|account suspended|website (?:is )?(?:expired|suspended)|coming soon", re.I)
@@ -57,10 +57,53 @@ def dns_dead(hosts: set[str]) -> dict[str, bool]:
     return known
 
 
+_RELATED_RX = re.compile(r"dental|dentist|orthodont|periodon|endodont|oral surg|teeth|tooth|smile|veterinar|\bvet\b|animal|\bpets?\b|canine|feline|kennel|clinic|hospital|patients?", re.I)
+
+
+def _defunct() -> list:
+    import yaml
+    cfg = yaml.safe_load((paths.CONFIG / "defunct_chains.yaml").read_text())["defunct"]
+    return [(re.compile(d["match"], re.I), d["note"]) for d in cfg]
+
+
+def _platforms() -> set[str]:
+    import yaml
+    return set(yaml.safe_load((paths.CONFIG / "web_platforms.yaml").read_text())["platforms"])
+
+
+def _root(h: str) -> str:
+    p = (h or "").lower().removeprefix("www.").split(".")
+    return ".".join(p[-2:])
+
+
+def site_note(row: dict, web: dict | None, text: str, dns: dict[str, bool], registry_active: bool) -> str:
+    """Not a closure flag: something odd about the website that we show on the card without hiding the place."""
+    if not web or not row.get("website") or _root(_host(row["website"])) in _platforms():
+        return ""
+    host = _host(row["website"])
+    if web["scrape_status"] == "failed" and dns.get(host) and registry_active:
+        return f"Its website ({host}) no longer exists, but the national provider registry still lists the practice. It may have a new site."
+    final = (web.get("final_host") or "").lower().removeprefix("www.")
+    if web["scrape_status"] == "ok" and final and _root(final) != _root(host):
+        return f"Its website ({host}) now redirects to {final}. The practice may have been renamed, merged or sold."
+    return ""
+
+
 def note(row: dict, web: dict | None, text: str, dns: dict[str, bool], registry_active: bool) -> str:
     """'' if nothing suggests the business closed, else a short plain-language reason."""
+    for rx, why in _defunct():
+        if rx.search(row["name"] or "") or rx.search(row.get("website") or ""):
+            return why
     if not web or not row.get("website"):
         return ""
+    if _root(_host(row["website"])) in _platforms():  # a listing, booking or payment page, not the practice's own site
+        return ""
+    # A domain that now serves an unrelated site (sold, expired and reused) is gone as the practice's site.
+    final = (web.get("final_host") or "").lower().removeprefix("www.")
+    if web["scrape_status"] == "ok" and final and _root(final) != _root(_host(row["website"])):
+        home = next((p for p in text.split("\n") if p.startswith("[home]")), "")
+        if len(home) > 200 and not _RELATED_RX.search(home[:4000]):
+            return f"Its website ({_host(row['website'])}) now redirects to {final}, an unrelated site."
     status = web["scrape_status"]
     if status in ("ok", "wayback") and text:
         home_about = "\n".join(p for p in text.split("\n") if p.startswith(("[home]", "[about]")))
@@ -136,3 +179,51 @@ def stale_duplicates(rows: list[dict], texts: dict[str, str]) -> dict[str, str]:
         out[stale["id"]] = (f"Probably an old or duplicate listing: same name and phone as the listing at {keep['address']}, "
                             f"which is the only address on the practice's website.")
     return out
+
+
+# ---- why a website would not load ----
+def _probe_one(host: str) -> tuple:
+    """(kind, detail): dns | refused | timeout | ssl | http_404 | http_5xx | blocked | redirect_away | ok"""
+    import httpx
+
+    last = ("unknown", "")
+    for scheme in ("https", "http"):
+        try:
+            with httpx.Client(follow_redirects=True, timeout=8, verify=True, headers={"User-Agent": "Mozilla/5.0 (compatible; pe-tracker-check)"}) as c:
+                r = c.get(f"{scheme}://{host}/")
+            final = (urlparse(str(r.url)).hostname or "").lower().removeprefix("www.")
+            if r.status_code in (404, 410):
+                return ("http_404", str(r.status_code))
+            if r.status_code >= 500:
+                last = ("http_5xx", str(r.status_code))
+                continue
+            if r.status_code in (401, 403, 429):
+                return ("blocked", str(r.status_code))
+            if final and final.split(".")[-2:] != host.removeprefix("www.").split(".")[-2:]:
+                return ("redirect_away", final)
+            return ("ok", str(r.status_code))
+        except httpx.ConnectTimeout:
+            last = ("timeout", "")
+        except httpx.ReadTimeout:
+            last = ("timeout", "")
+        except httpx.ConnectError as e:
+            msg = str(e).lower()
+            if "name or service" in msg or "nodename" in msg or "getaddrinfo" in msg or "no address" in msg:
+                return ("dns", "")
+            last = ("refused", msg[:60])
+        except Exception as e:
+            msg = f"{type(e).__name__}: {e}".lower()
+            last = ("ssl" if "ssl" in msg or "certificate" in msg else "error", msg[:80])
+    return last
+
+
+def probe(hosts: set[str]) -> dict[str, tuple]:
+    """host -> (kind, detail), cached; used to tell a down site from a blocked one."""
+    cache_path = paths.ensure(paths.SHARED) / "probe_cache.parquet"
+    known = {h: (k, d) for h, k, d in pl.read_parquet(cache_path).iter_rows()} if cache_path.exists() else {}
+    todo = [h for h in hosts if h and h not in known]
+    if todo:
+        with ThreadPoolExecutor(48) as ex:
+            known.update(zip(todo, ex.map(_probe_one, todo)))
+        pl.DataFrame({"host": list(known), "kind": [v[0] for v in known.values()], "detail": [v[1] for v in known.values()]}).write_parquet(cache_path)
+    return known

@@ -23,7 +23,7 @@ import polars as pl
 import yaml
 
 from . import paths
-from . import candidates, closure, nppes, relevance
+from . import candidates, closure, licenses, nppes, relevance
 from .names import slug
 from .region import Region
 
@@ -151,12 +151,13 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
             return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "low",
                     "evidence": f"Checked {web['pages']} website page(s): no known chain or owner named. Not proof of independence."}
         why = {"robots_blocked": "website disallows automated access", "failed": "website could not be fetched"}.get(web["scrape_status"] if web else "", "website not checked yet" if r["website"] else "no website listed")
+        no_site = "No website. " if not r["website"] else "Its website could not be read. "
         if reg:  # no website to read, but the national provider registry has something to say
             if reg["kind"] == "solo":
                 return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "low",
-                        "evidence": f"No website. Registered in the national provider registry (NPI {reg['npi']}) as an individual practitioner with no parent organization. Not proof of independence."}
+                        "evidence": f"{no_site}Registered in the national provider registry (NPI {reg['npi']}) as an individual practitioner with no parent organization. Not proof of independence."}
             return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "low",
-                    "evidence": f"No website. Registry record (NPI {reg['npi']}) shows a stand-alone practice: no parent organization, in-state mailing address, official not shared with other practices. Not proof of independence."}
+                    "evidence": f"{no_site}Registry record (NPI {reg['npi']}) shows a stand-alone practice: no parent organization, in-state mailing address, official not shared with other practices. Not proof of independence."}
         return {"status": "unknown", "parent": None, "pe_sponsor": None, "confidence": "low", "evidence": f"Ownership unknown: {why}"}
     if r["industry"] in OWNER_FILE:
         if not r["ownership_known"]:
@@ -362,10 +363,15 @@ def run(region: Region) -> None:
     scraped_rows = [r for r in df.iter_rows(named=True)]
     dns = closure.dns_dead({closure._host(r["website"]) for r in scraped_rows
                             if r["industry"] in SCRAPED and r["website"] and (web.get(r["id"]) or {}).get("scrape_status") == "failed"})
+    lic = licenses.load() if region.state == "IL" else {}
     for r, out in zip(scraped_rows, res):
-        out["closure_note"] = (closure.note(r, web.get(r["id"]), texts.get(r["id"], ""), dns, r["id"] in regs) or stale.get(r["id"], "")) if r["industry"] in SCRAPED else ""
-    print(f"  possibly closed: {sum(1 for o in res if o['closure_note'])} places")
-    new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead", "closure_note", "group_key"]
+        w, tx = web.get(r["id"]), texts.get(r["id"], "")
+        scraped = r["industry"] in SCRAPED
+        out["closure_note"] = (closure.note(r, w, tx, dns, r["id"] in regs) or licenses.lapsed_note(r, lic) or stale.get(r["id"], "")) if scraped else ""
+        out["site_note"] = closure.site_note(r, w, tx, dns, r["id"] in regs) if scraped else ""
+    print(f"  possibly closed: {sum(1 for o in res if o['closure_note'])} places"
+          f" ({sum(1 for o in res if o['closure_note'].startswith('Listed under'))} from a lapsed Illinois license); website notes: {sum(1 for o in res if o['site_note'])}")
+    new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead", "closure_note", "site_note", "group_key"]
     df = df.select([c for c in df.columns if c not in new]).hstack(pl.DataFrame(res, schema={c: pl.String for c in new}))
     df.write_parquet(path)
     print(df.group_by("industry", "status").len().sort("industry", "status"))

@@ -327,6 +327,7 @@ function openCard(r, fly) {
     r.geo_precision === "zip" && ["Map pin", "Approximate (ZIP centroid)"],
     r.place_confidence != null && r.place_confidence < 0.5 && ["Listing", "Low-confidence listing (the business may have closed, moved or been renamed)"],
     r.closure_note && ["May have closed or moved", r.closure_note],
+    r.site_note && ["Website", r.site_note],
     r.change_note && ["Recent change", r.change_note],
     r.review_lead && ["Review lead", `Legal pages give a contact outside this practice's state: “${r.review_lead}”`],
   ].filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("") + websiteRow(r);
