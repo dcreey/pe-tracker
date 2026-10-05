@@ -16,9 +16,9 @@ firms:
 
   # --- Dental chains (corporate unless a sponsor is given; verify before adding sponsors) ---
   - {match: "heartland\\s*dental", parent: Heartland Dental, sponsor: KKR, reviewed: false, note: "Seed; verify."}
-  - {match: "aspen\\s*dental", parent: Aspen Dental / ADMS}
+  - {match: "aspen\\s*dental", parent: Aspen Dental / ADMS, sponsor: "Leonard Green & Partners and Ares Management", reviewed: false, source: "https://www.businesswire.com/news/home/20170613005513/en/Ares-Management-Leonard-Green-Increase-Ownership-Aspen", note: "Majority-owned by the two funds per a June 2017 announcement; American Securities held a minority stake. Verify current ownership."}
   - {match: "pacific\\s*dental(\\s*services)?\\b", parent: Pacific Dental Services}
-  - {match: "western\\s*dental", parent: Western Dental}
+  - {match: "western\\s*dental", parent: Western Dental, source: "https://www.beckersdental.com/?p=1314", note: "Acquired by Sonrava Health in June 2022; sponsor not researched."}
   - {match: "smile\\s*brands|bright\\s*now", parent: Smile Brands}
   - {match: "dental\\s*care\\s*alliance", parent: Dental Care Alliance}
   - {match: "monarch\\s*dental", parent: Monarch Dental}
@@ -36,10 +36,16 @@ firms:
   - {match: "great\\s*lakes\\s*dental\\s*partners|chicagoland\\s*smile", parent: Great Lakes Dental Partners, sponsor: Shore Capital Partners, reviewed: false, source: "https://www.beckersdental.com/dso-dpms/great-lakes-dental-partners-midwest-presence-grows-with-latest-affiliation/", note: "Chicagoland Smile Group; 35+ locations in IL and IN."}
   - {match: "pro\\s*smile|destiny\\s*dental", parent: ProSmile, sponsor: TriSpan, reviewed: false, source: "https://beckersdental.com/dso-dpms/44411-prosmile-expands-into-midwest-with-latest-acquisition.html", note: "ProSmile acquired Destiny Dental (IL, IN, MI, WI)."}
   - {match: "decision\\s*one\\s*dental|decisionone", parent: DecisionOne Dental Partners, suspected_pe: true, source: "https://pitchbook.com/profiles/company/222677-38", note: "Itasca, IL; described as private equity-backed; sponsor not recorded."}
-  - {match: "dental\\s*one\\s*partners|dentalone", parent: DentalOne Partners, note: "150+ practices incl. Chicago, HQ Cleveland OH (matches the Cleveland mailing-address cluster in the NPI registry). Ownership not yet researched. The registry also names 'Dental Professionals of Illinois, P.C.' as a parent; the link is unverified."}
+  - {match: "dental\\s*one\\s*partners|dentalone", parent: DentalOne Partners, suspected_pe: true, source: "https://www.beckersdental.com/dso-dpms/mid-atlantic-dental-acquires-dentalone/", note: "Acquired by Mid-Atlantic Dental Partners (a PE-backed DSO per trade press); about 150 offices, HQ Plano TX. Sponsor not confirmed. The registry also names Dental Professionals of Illinois, P.C. as a parent; that link is unverified."}
   - {match: "dental\\s*professionals\\s*of\\s*illinois", parent: Dental Professionals of Illinois, note: "Parent named in the NPI registry for ~66 Illinois dental registrations; relationship to DentalOne Partners unverified."}
   - {match: "smalltown\\s*dental", parent: Smalltown Dental Management, note: "Named as a parent in the NPI registry (~16 Illinois registrations); ownership not researched."}
   - {match: "united\\s*dental\\s*partners|udpdso", parent: United Dental Partners, note: "Operates sites under udpdso.com (named in practice terms pages); ownership not researched."}
+  # --- Ohio research (secondary sources; verify before marking reviewed) ---
+  - {match: "\\bmedvet\\b", parent: MedVet, sponsor: "Leonard Green & Partners (minority)", reviewed: false, source: "https://www.leonardgreen.com/medvet-receives-financing-to-support-continued-growth-in-specialty-healthcare-for-pets", note: "LGP minority investment and an Oak Hill Advisors loan in June 2024; Goldman Sachs Merchant Banking invested in 2019. Verify current ownership."}
+  - {match: "refresh\\s*dental|gorefreshdental", parent: Refresh Dental, sponsor: ABRY Partners, reviewed: false, source: "https://www.ftc.gov/es/legal-library/search?page=621", note: "ABRY Senior Equity IV acquired Refresh Dental Holdings (2015 FTC filing); Pittsburgh-based. Current ownership not confirmed."}
+  - {match: "comfort\\s*dental", parent: Comfort Dental (franchise), note: "A franchise system (individual franchise owners), not a single owner; no PE found."}
+  - {match: "alternate\\s*solutions\\s*health", parent: Alternate Solutions Health Network, sponsor: General Atlantic, reviewed: false, source: "https://privateequityinfo.com/directory/private-equity-portfolio-company/alternate-solutions-health-network", note: "Kettering, Ohio home health and hospice joint-venture partner of health systems; reported PE-backed by General Atlantic. Verify."}
+  - {match: "\\bpacs\\s*(group|holdings)", parent: PACS Group, note: "Publicly traded (NYSE: PACS) since April 2024; not private equity."}
   # --- Veterinary chains ---
   - {match: "\\bvetcor\\b", parent: VetCor, suspected_pe: true, note: "Flagged by the project owner as likely PE-backed; sponsor not yet researched."}
   - {match: "rarebreed", parent: Rarebreed Veterinary Partners}

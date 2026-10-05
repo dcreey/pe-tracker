@@ -56,6 +56,33 @@ def _firm_result(hit: str, f: dict, confidence: str, via: str) -> dict:
             "evidence": f"{via} “{hit}” matches the {f['parent']} chain"}
 
 
+# A chain's name in a practice's page text only counts as ownership when the context says so. Many pages merely
+# mention a chain as a referral or emergency partner ("emergency clinics: MedVet"), or in a bio ("came to us from
+# Medvet"); those must not mark the practice as owned by it. Privacy and terms pages are written in the owner's voice,
+# so a match there counts; elsewhere the match needs an ownership cue nearby and no referral cue.
+_OWN_CUE = re.compile(r"owned|operated|managed|affiliat|subsidiary|part of|member of|brand of|supported by|powered by|"
+                      r"partner(?:ed)? with|d/?b/?a|©|copyright|all rights reserved|dental support|management (?:company|services)|\bdso\b", re.I)
+_REFERRAL_CUE = re.compile(r"emergenc|referr|recommend|after[- ]hours|connected us|came to us from|formerly|previously|"
+                           r"worked (?:at|for|with)|trained (?:at|with)|residency|internship|transfusion", re.I)
+
+
+def _text_hit(text: str, rx: re.Pattern):
+    """First match of a chain pattern in the page text that reads as ownership, else None."""
+    for m in rx.finditer(text):
+        sec = text.rfind("\n[", 0, m.start())
+        kind = text[sec + 2: text.find("]", sec + 2)] if sec >= 0 else (text[1: text.find("]")] if text.startswith("[") else "")
+        if kind in ("privacy", "terms"):
+            # Legal pages include the site footer ("In Case of Emergency: MedVet Dayton"), so a referral cue directly
+            # beside the name still disqualifies it; farther away (the rest of the footer) does not.
+            if not _REFERRAL_CUE.search(text[max(0, m.start() - 50): m.end() + 50]):
+                return m
+            continue
+        ctx = text[max(0, m.start() - 120): m.end() + 120]
+        if _OWN_CUE.search(ctx) and not _REFERRAL_CUE.search(ctx):
+            return m
+    return None
+
+
 def _snippet(text: str, m: re.Match, pad: int = 90) -> str:
     return " ".join(text[max(0, m.start() - pad): m.end() + pad].split())
 
@@ -74,7 +101,7 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
     if web and web["scrape_status"] in ("ok", "wayback"):
         names += [("Website text", n) for n in web["signals"]] + [("Website link", n) for n in web["link_domains"]]
         for rx, f in firms:  # full legal/about page text, matched against the whole chain list
-            m = rx.search(text) if text else None
+            m = _text_hit(text, rx) if text else None
             if m:
                 return _firm_result(_snippet(text, m), f, "medium", "Website text")
     conf = "high" if r["industry"] in CMS_ENRICHED else "medium"
