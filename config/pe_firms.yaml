@@ -8,6 +8,17 @@
 # `suspected_pe: true` (believed PE-backed, sponsor not yet identified), which gives "possible_pe". Matching runs over a place's name, brand, CMS chain /
 # owner names, and (dentists, vets) text signals and outbound-link domains scraped from its website.
 firms:
+  - match: "ah\\s*dynasty|embassy\\s*healthcare\\s*holdings"
+    parent: Embassy Healthcare
+    sponsor: "AH Dynasty LLC (self-reported private equity company)"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "AH Dynasty LLC reports to CMS that it is a private equity company, and CMS lists it as a 50% indirect owner of Embassy Healthcare Holdings, Inc. (since January 2020). The other owners are Aaron Handler, George Repchick and their 2020 family trusts, so the 'sponsor' is closely held by the same people who run the homes. We label it PE-backed because the owner describes itself that way; it is not a large outside fund."
+      sources:
+        - {title: "Nursing Home Database: AH Dynasty LLC", url: "https://www.nursinghomedatabase.com/owner/ah-dynasty-llc"}
+        - {title: "ProPublica Nursing Home Inspect: Embassy of Willard / Embassy Healthcare ownership", url: "https://projects.propublica.org/nursing-homes/homes/h-365343"}
   - match: "aspire\\s*home\\s*health|peterson\\s*search\\s*partners"
     parent: "Aspire Home Healthcare"
     sponsor: "Peterson Partners"
@@ -143,9 +154,9 @@ firms:
     parent: "Atrium Centers"
     reviewed: true
     review:
-      verdict: not_pe
+      verdict: employee_owned
       date: "2026-10-05"
-      summary: "CMS lists Amicus Capital Holdings, Inc. and its Employee Stock Ownership Trust as an indirect owner, so the company is employee-owned. 'Capital' in the name triggered the flag. Atrium Centers also ceased managing 13 Ohio homes when CommuniCare took them over in 2018. No private equity firm found."
+      summary: "CMS lists Amicus Capital Holdings, Inc. and its Employee Stock Ownership Trust as an indirect owner, so the company is employee-owned. 'Capital' in the name triggered the flag. Atrium Centers also stopped managing 13 Ohio homes when CommuniCare took them over in 2018. No private equity firm found."
       sources:
         - {title: "Nursing Home Database: Atrium Centers, Inc.", url: "https://www.nursinghomedatabase.com/owner/ATRIUM CENTERS, INC."}
         - {title: "BioSpace: CommuniCare acquires 13 Ohio skilled nursing centers", url: "https://www.biospace.com/communicare-family-of-companies-acquires-13-skilled-nursing-centers-in-ohio"}

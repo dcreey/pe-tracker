@@ -7,15 +7,16 @@
 
 const STATUS_COLORS = {
   pe: "#dc2626", possible_pe: "#f59e0b", possible_parent: "#a855f7", local_group: "#0d9488", corporate: "#64748b",
-  independent: "#16a34a", nonprofit: "#0ea5e9", unknown: "#a8a29e",
+  independent: "#16a34a", nonprofit: "#0ea5e9", unknown: "#a8a29e", employee_owned: "#db2777",
 };
 const STATUS_HELP = {
   pe: "Verified private-equity owner",
   possible_pe: "Name looks like an investment vehicle; unconfirmed",
   possible_parent: "The practice's own legal pages name an outside company that may own or run it; a lead, not a finding",
+  employee_owned: "Reviewed: owned by its employees (for example an ESOP), not private equity",
   local_group: "Several locations that share a website, registry parent or signer, all in one city or within about 10 miles of each other, with no sign of an outside owner",
 };
-const STATUS_ORDER = ["pe", "possible_pe", "possible_parent", "local_group", "corporate", "independent", "nonprofit", "unknown"];
+const STATUS_ORDER = ["pe", "possible_pe", "possible_parent", "local_group", "corporate", "employee_owned", "independent", "nonprofit", "unknown"];
 const LIST_LIMIT = 60;
 const DETAIL_ZOOM = 8;  // below this: ZIP-area circles from overview.json; at or above: facilities from the area files
 
@@ -386,6 +387,7 @@ const VERDICTS = {
   minority: "Reviewed: private equity is a minority investor, not the owner",
   holding: "Reviewed: owned by a holding company, not a private equity fund",
   not_pe: "Reviewed: not private equity",
+  employee_owned: "Reviewed: employee-owned, not private equity",
 };
 
 // Why a person decided one way or the other, with the sources they used.
@@ -445,6 +447,7 @@ const STATUS_DEFS = {
   corporate: "Part of a known multi-location chain or operator, with no private-equity sponsor established.",
   independent: "No chain, parent or outside owner found. For dentists and vets this is low confidence (absence of evidence, not proof).",
   nonprofit: "Listed by CMS as a nonprofit or government operator.",
+  employee_owned: "A reviewer confirmed the company is owned by its employees (for example through an employee stock ownership plan), not by a private equity firm or an outside parent.",
   unknown: "We could not read enough to judge (no website, a site that blocks or won't load, or no registry record).",
 };
 

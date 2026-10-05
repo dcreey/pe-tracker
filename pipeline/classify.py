@@ -28,7 +28,7 @@ from .names import slug
 from .region import Region
 
 HOME, HOME_NAME = "IL", "Illinois"  # set per region in run(); used for out-of-state checks and wording
-STATUSES = ["pe", "possible_pe", "possible_parent", "local_group", "corporate", "independent", "nonprofit", "unknown"]
+STATUSES = ["pe", "possible_pe", "possible_parent", "local_group", "corporate", "employee_owned", "independent", "nonprofit", "unknown"]
 CMS_ENRICHED = {"nursing_home", "dialysis", "hospice", "home_health"}  # the source itself tells us chain / owners
 OWNER_FILE = {"hospice", "home_health"}  # ownership comes from PECOS owner records (no chain field)
 SCRAPED = {"dentist", "veterinarian"}  # ownership comes from the practice's own website
@@ -43,6 +43,9 @@ def _load():
 
 
 def _firm_result(hit: str, f: dict, confidence: str, via: str) -> dict:
+    if f.get("reviewed") and (f.get("review") or {}).get("verdict") == "employee_owned":
+        return {"status": "employee_owned", "parent": f["parent"], "pe_sponsor": None, "confidence": confidence,
+                "evidence": f"{via} “{hit}” matches {f['parent']}, which a reviewer found to be employee-owned"}
     if f.get("sponsor") and f.get("reviewed"):
         return {"status": "pe", "parent": f["parent"], "pe_sponsor": f["sponsor"], "confidence": confidence,
                 "evidence": f"{via} “{hit}” matches {f['parent']}, owned by {f['sponsor']}"}

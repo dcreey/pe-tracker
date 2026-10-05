@@ -25,7 +25,7 @@ from .region import Region, industries
 
 LABELS = {
     "pe": "Private equity-backed", "possible_pe": "Possible PE (review)", "possible_parent": "Possible chain or outside owner (review)",
-    "local_group": "Local group (one city or area)", "corporate": "Corporate chain",
+    "local_group": "Local group (one city or area)", "corporate": "Corporate chain", "employee_owned": "Employee-owned (ESOP)",
     "independent": "Independent", "nonprofit": "Nonprofit / government", "unknown": "Ownership not yet checked",
 }
 COLUMNS = ["id", "industry", "name", "address", "city", "state", "zip", "phone", "lat", "lon", "geo_precision", "status",
