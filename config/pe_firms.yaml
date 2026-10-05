@@ -119,7 +119,29 @@ firms:
         - {title: "Levin Associates: ABRY and Riverside sell the dental service organization (2019)", url: "https://healthcare.levinassociates.com/2019/08/26/abry-partners-and-the-riverside-company-sell-dental-service-organization/"}
         - {title: "FTC filing: ABRY acquires Refresh Dental Holdings", url: "https://www.ftc.gov/es/legal-library/search?page=621"}
   - {match: "comfort\\s*dental", parent: Comfort Dental (franchise), note: "A franchise system (individual franchise owners), not a single owner; no PE found."}
-  - {match: "alternate\\s*solutions\\s*health", parent: Alternate Solutions Health Network, sponsor: General Atlantic, reviewed: false, source: "https://privateequityinfo.com/directory/private-equity-portfolio-company/alternate-solutions-health-network", note: "Kettering, Ohio home health and hospice joint-venture partner of health systems; reported PE-backed by General Atlantic. Verify."}
+  - match: "alternate\\s*solutions\\s*health"
+    parent: Alternate Solutions Health Network
+    sponsor: General Atlantic
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "General Atlantic, a growth-equity investment firm, invested in the Kettering, Ohio company in a growth equity round on December 31, 2017. In August 2024 the company named Louis Shapiro, a General Atlantic senior advisor, as executive chairman, which suggests General Atlantic is still involved. We found no announced exit, and the size of the stake is not public."
+      sources:
+        - {title: "General Atlantic: Alternate Solutions investment page", url: "https://www.generalatlantic.com/investment/alternate-solutions/"}
+        - {title: "Business Wire: Louis Shapiro named executive chairman (2024)", url: "https://businesswire.com/news/home/20240820096921/en/Alternate-Solutions-Health-Network-Appoints-Louis-A.-Shapiro-as-Executive-Chairman-of-the-Board-of-Directors"}
+        - {title: "PE portfolio directory listing", url: "https://privateequityinfo.com/directory/private-equity-portfolio-company/alternate-solutions-health-network"}
+  - match: "\\baom\\s*healthcare\\b|serenity\\s*equity\\s*holdings"
+    parent: AOM Healthcare
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "CMS lists individuals as owners of the 20 AOM Healthcare nursing homes in Ohio: Jeffrey Goldstein (21%), Samuel Sherman (21%) and Alexander Sherman (17%). Serenity Equity Holdings LLC (16%, since September 2017) is a Brooklyn, New York limited liability company formed in 2017. It holds the same 16% stake, from the same month, as the individual Zalman Wagschal, who is listed as its indirect owner, and ZW AOM Re LLC holds another 16% stake. So the 'Equity' in its name appears to be a personal holding vehicle, not a private equity fund. We found no fund, sponsor or investor group. This is an inference from the ownership filings, not a statement from the company."
+      sources:
+        - {title: "Nursing Home Report: Serenity Equity Holdings LLC ownership records", url: "https://nursinghomereport.org/ownername-serenity-equity-holdings-llc/"}
+        - {title: "New York filing: Serenity Equity Holdings LLC (Brooklyn)", url: "https://opengovny.com/corporation/5128665"}
+        - {title: "ProPublica Nursing Home Inspect: Edgewood Manor of Lucasville II (AOM owners)", url: "https://projects.propublica.org/nursing-homes/homes/h-365932"}
   - {match: "\\bpacs\\s*(group|holdings)", parent: PACS Group, note: "Publicly traded (NYSE: PACS) since April 2024; not private equity."}
   # --- Veterinary chains ---
   - match: "\\bvetcor\\b"
