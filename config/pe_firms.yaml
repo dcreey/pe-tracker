@@ -8,6 +8,84 @@
 # `suspected_pe: true` (believed PE-backed, sponsor not yet identified), which gives "possible_pe". Matching runs over a place's name, brand, CMS chain /
 # owner names, and (dentists, vets) text signals and outbound-link domains scraped from its website.
 firms:
+  - match: "elara\\s*caring|kelso\\s*hh|\\bbw\\s*(?:gl|homecare|nhhc)\\b"
+    parent: "Elara Caring"
+    sponsor: "Blue Wolf Capital Partners, Kelso & Company, KKR (lender group) and Ares Management"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Elara Caring was created in 2018 when Kelso & Company and Blue Wolf Capital Partners merged Great Lakes Caring, National Home Health Care and Jordan Health Services. A late-2021 debt restructuring reportedly moved majority equity control to a lender group led by KKR, with Blue Wolf still involved. In February 2026 Ares' private equity group and DaVita announced a strategic investment. The current split of ownership is not public. In CMS data its Illinois agencies appear under 'Kelso HH Co-Investment, L.P.' and Blue Wolf holding companies."
+      sources:
+        - {title: "Kelso & Company: Elara Caring", url: "https://kelso.com/node/320"}
+        - {title: "Home Health Care News: Elara Caring leadership (backed by Blue Wolf and Kelso)", url: "https://homehealthcarenews.com/2019/10/elara-caring-names-alignment-healthcare-executive-scott-powers-ceo/"}
+        - {title: "McGuireWoods deal tracker: Ares and DaVita to invest in Elara Caring (2026)", url: "https://blogs.mcguirewoods.com/2026/02/13/healthcare-life-sciences-private-equity-deal-tracker-ares-and-davita-to-invest-in-elara-caring/"}
+  - match: "purpose\\s*home\\s*health|purposecare|lorient"
+    parent: "PurposeCare (Purpose Home Health)"
+    sponsor: "Lorient Capital"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "PurposeCare is a portfolio company of Lorient Capital, a healthcare private equity firm, and it has bought many Midwestern home care agencies since 2021, including Queen City Skilled Care in Ohio. In CMS data, Lorient Healthcare Fund and its parallel fund hold about 46% through Lorient Purpose Aggregator (since September 2024) and report themselves as private equity companies."
+      sources:
+        - {title: "Home Health Care News: Lorient-backed PurposeCare buys three agencies (2024)", url: "https://homehealthcarenews.com/2024/01/lorient-capital-backed-purposecare-announces-3-new-acquisitions-expands-midwest-portfolio/"}
+        - {title: "Lorient Capital: closes Fund III (2025)", url: "https://www.thehealthcareinvestor.com/2025/07/articles/healthcare-services-investing/lorient-closes-new-fund-with-500-million/"}
+  - match: "crossroads\\s*hospice"
+    parent: "Crossroads Hospice & Palliative Care"
+    sponsor: "Revelstoke Capital Partners (through The Care Team)"
+    reviewed: false
+    note: "The Care Team, backed by Revelstoke Capital Partners, acquired Crossroads Hospice in January 2022 (terms undisclosed); Agape Care Group (Ridgemont) bought select locations in 2024 but Crossroads kept operating in Ohio. CMS still lists the founding Farmer family as the owners of the Ohio hospices, so the Ohio entities' ownership is unconfirmed."
+  - match: "crest\\s*(?:healthcare\\s*consulting|illinois\\s*holdco)"
+    parent: "Crest Healthcare Consulting"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "CMS lists individuals and family trusts as owners of at least 90% of the 13 Illinois homes: Shalom Lichtman, Moshe Weintraub, Fejcc Trust, Mdatas Trust and Mrs Family Trust. 'Capital Finance LLC', which triggered the earlier investment-vehicle flag, appears across several operators of this group and has no fund or outside sponsor in the filings. No private equity firm found."
+      sources:
+        - {title: "ProPublica Nursing Home Inspect: Crest Healthcare Consulting", url: "https://projects.propublica.org/nursing-homes/affiliate/a-170"}
+        - {title: "Nursing Home Database: Capital Finance, LLC", url: "https://nursinghomedatabase.com/owner/CAPITAL FINANCE, LLC"}
+  - match: "crown\\s*healthcare\\s*group|crown\\s*(?:ohio|i|ii)\\s*(?:tbd\\s*)?holdco"
+    parent: "Crown Healthcare Group"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "CMS lists Kevin Daubenmire and the same family trusts as the Crest group (Fejcc Trust, Mdatas Trust, Mrs Family Trust, and Moshe Weintraub) as owners of at least 90% of its nine Ohio homes. 'Capital Finance LLC' is the owner name that triggered the investment-vehicle flag; no fund or outside sponsor appears. No private equity firm found."
+      sources:
+        - {title: "ProPublica Nursing Home Inspect: Crown Healthcare Group", url: "https://projects.propublica.org/nursing-homes/affiliate/a-173"}
+        - {title: "Skilled Nursing News: Crown Healthcare Group acquires Ohio facility (2018)", url: "https://skillednursingnews.com/2018/12/crown-healthcare-group-acquires-ohio-facility-wisconsin-snfs-1m-upgrades/"}
+  - match: "tutera"
+    parent: "Tutera Senior Living & Health Care"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "A Missouri-based, family-founded senior living operator (founded 1983). In Illinois, JCT Investments, LLC holds 10% of facilities alongside Joseph Tutera (20%), Tutera Investments, LLC (10%) and Walnut Creek Management Company (10%), all part of the Tutera family's holding structure. The 'Investments' in owner names reflects family holding companies. No private equity firm found."
+      sources:
+        - {title: "ProPublica Nursing Home Inspect: Lakeland Rehab & Healthcare Center", url: "https://projects.propublica.org/nursing-homes/homes/h-145256"}
+        - {title: "Nursing Home Database: Tutera Investments, LLC", url: "https://nursinghomedatabase.com/owner/TUTERA INVESTMENTS, LLC"}
+  - match: "\\baliya\\b"
+    parent: "Aliya Healthcare"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "CMS lists individuals as owners of Aliya's Illinois homes, among them Moshe Erlich, Jordan Reifer, Avrum Weinfeld and Dvorah Weinfeld, with Haven Capital LLC as an indirect owner of several homes since March 2024. 'Capital' in that name triggered the flag, but no fund or outside investor group appears. A 2026 interview with Aliya's CEO describes expanding 'ownership opportunities', which suggests physician and partner ownership, not a PE sponsor. No private equity firm found."
+      sources:
+        - {title: "Nursing Home Database: Aliya of Evanston ownership", url: "https://www.nursinghomedatabase.com/ownership/60201/aliya-of-evanston"}
+        - {title: "Skilled Nursing News: Aliya CEO on expanding ownership opportunities (2026)", url: "https://skillednursingnews.com/2026/07/bet-on-our-care-aliya-ceo-on-strengthening-nursing-home-footprint-expanding-ownership-opportunities-launching-aco/"}
+  - match: "sprenger\\s*health"
+    parent: "Sprenger Health Care Systems"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "A family-owned and operated company founded in 1959 in Lorain, Ohio. CMS lists Nicole Sprenger and Tracey Sprenger as owners of at least 90% of its homes, and Mark Sprenger is also listed. 'BSH Investments LLC', the name that triggered the flag, is a family holding company. No private equity firm found."
+      sources:
+        - {title: "ProPublica Nursing Home Inspect: Sprenger Health Care Systems", url: "https://projects.propublica.org/nursing-homes/affiliate/a-484"}
+        - {title: "Ampliz company profile: Sprenger Health Care Systems", url: "https://www.ampliz.com/company/sprenger-health-care-systems/89915473"}
   - match: "communicare|rosedale\\s*family"
     parent: CommuniCare Health
     reviewed: true
@@ -169,7 +247,17 @@ firms:
       sources:
         - {title: "Ares: agrees to sell NVA to JAB (2019)", url: "https://ir.aresmgmt.com/news/ares-management-agrees-to-sell-nva-the-leading-independent-veterinary-platform-to-jab-investors/1ebc7de7-22b7-495b-ae74-ecb3423491bc"}
         - {title: "PE Professional: Ares and OMERS sell NVA to JAB", url: "https://peprofessional.com/2019/06/ares-omers-sell-nva-jab/"}
-  - {match: "petvet\\s*care", parent: PetVet Care Centers, sponsor: KKR, reviewed: false, note: "Seed; verify."}
+  - match: "petvet\\s*care"
+    parent: "PetVet Care Centers"
+    sponsor: "KKR"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "KKR acquired PetVet Care Centers from L Catterton, Ontario Teachers' Pension Plan and other minority owners; Ontario Teachers' sold its stake in the deal. PetVet is described as owned by KKR, with about 125 locally-branded hospitals in 22 states at the time."
+      sources:
+        - {title: "The Middle Market: KKR backs PetVet Care Centers", url: "https://www.themiddlemarket.com/news/kkr-backs-petvet-care-centers-to-spur-growth-by-acquisition"}
+        - {title: "Ontario Teachers': sells PetVet to KKR", url: "https://www.otpp.com/news/article/-/article/782120"}
   - match: "thrive\\s*pet"
     parent: Thrive Pet Healthcare
     sponsor: "Morgan Stanley Capital Partners and TSG Consumer Partners"
