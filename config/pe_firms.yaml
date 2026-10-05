@@ -109,12 +109,12 @@ firms:
         - {title: "Leonard Green: MedVet financing (2024)", url: "https://www.leonardgreen.com/medvet-receives-financing-to-support-continued-growth-in-specialty-healthcare-for-pets"}
         - {title: "Goldman Sachs Merchant Banking recapitalizes MedVet (2019)", url: "https://www.privsource.com/acquisitions/deal/VnS5gk"}
   - match: "refresh\\s*dental|gorefreshdental|north\\s*american\\s*dental\\s*group"
-    parent: Refresh Dental
+    parent: North American Dental Group (Refresh Dental)
     reviewed: true
     review:
       verdict: holding
       date: "2026-10-05"
-      summary: "ABRY Partners (with Riverside) sold the company, since renamed North American Dental Group, to Jacobs Holding AG in 2019. Jacobs Holding is a family-owned investment holding company, not a private equity fund, so we do not label it PE-backed. It was PE-backed before 2019."
+      summary: "North American Dental Group (formerly Refresh Dental Holdings) is the parent company of the Refresh Dental practices. ABRY Partners (with Riverside) sold it to Jacobs Holding AG in 2019. Jacobs Holding is a family-owned investment holding company, not a private equity fund, so we do not label it PE-backed. It was PE-backed before 2019."
       sources:
         - {title: "Levin Associates: ABRY and Riverside sell the dental service organization (2019)", url: "https://healthcare.levinassociates.com/2019/08/26/abry-partners-and-the-riverside-company-sell-dental-service-organization/"}
         - {title: "FTC filing: ABRY acquires Refresh Dental Holdings", url: "https://www.ftc.gov/es/legal-library/search?page=621"}
