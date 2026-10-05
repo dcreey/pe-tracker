@@ -109,10 +109,17 @@ def extract(text: str, practice: str, vendor_rx, website: str = "", home_state: 
                         "snippet": " ".join(text[max(0, m.start() - 70): m.end() + 70].split()),
                         "vendor": bool(vendor_rx.search(name))})
     # A privacy/terms contact email at someone else's domain: the policy is written by (and for) another company.
+    # The practice's own domain doesn't count, however it is spelled: the same name with another ending
+    # (richmananimalclinic.com site, info@richmananimalclinic.net email) or any domain containing the practice's own name.
     own_dom = ".".join(website.removeprefix("https://").removeprefix("http://").removeprefix("www.").split("/")[0].split(".")[-2:])
+    own_label = own_dom.split(".")[0]
+    name_tokens = {t for t in _tokens(practice) if len(t) >= 4}
     for m in EMAIL_RX.finditer(text):
         dom = ".".join(m.group(1).lower().split(".")[-2:])
+        label = dom.split(".")[0]
         if dom in FREE_MAIL or dom == own_dom or dom in seen or vendor_rx.search(dom):
+            continue
+        if (own_label and label == own_label) or any(t in re.sub(r"[^a-z0-9]", "", label) for t in name_tokens):
             continue
         seen.add(dom)
         out.append({"name": dom, "strength": "medium", "cue": "contact email at another domain",
