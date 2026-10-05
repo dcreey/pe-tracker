@@ -102,7 +102,7 @@ def classify_row(r: dict, web: dict | None, firms, weak, skip, national: dict, t
 def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text: str, cands: list, shared: tuple | None = None, reg: dict | None = None) -> dict:
     names = [("CMS/source name", n) for n in [r["name"], r["chain"], *(o["name"] for o in r["owners"])] if n]
     if web and web["scrape_status"] in ("ok", "wayback"):
-        names += [("Website text", n) for n in web["signals"]] + [("Website link", n) for n in web["link_domains"]]
+        names += [("Website text", n) for n in web["signals"]]
         for rx, f in firms:  # full legal/about page text, matched against the whole chain list
             m = _text_hit(text, rx) if text else None
             if m:
@@ -141,6 +141,13 @@ def _classify(r: dict, web: dict | None, firms, weak, skip, national: dict, text
                     "confidence": "medium" if c["strength"] == "strong" and n >= 2 else "low",
                     "evidence": f"Practice pages say “{c['snippet']}”: possible outside owner “{c['name']}” (named on {n} practice{'s' if n != 1 else ''}; not on our chain list, unreviewed)"}
         if web and web["scrape_status"] in ("ok", "wayback"):
+            # A link to a known chain's website is only a lead: practices link to their emergency or
+            # specialty referral hospitals (BLVD Vet links MedVet and Veterinary Emergency Group).
+            for dom in web["link_domains"]:
+                for rx, f in firms:
+                    if rx.search(dom):
+                        return {"status": "possible_parent", "parent": dom, "pe_sponsor": None, "confidence": "low",
+                                "evidence": f"Its website links to {dom} ({f['parent']}), which may be an owner or parent, or only a referral partner; not confirmed"}
             return {"status": "independent", "parent": None, "pe_sponsor": None, "confidence": "low",
                     "evidence": f"Checked {web['pages']} website page(s): no known chain or owner named. Not proof of independence."}
         why = {"robots_blocked": "website disallows automated access", "failed": "website could not be fetched"}.get(web["scrape_status"] if web else "", "website not checked yet" if r["website"] else "no website listed")
