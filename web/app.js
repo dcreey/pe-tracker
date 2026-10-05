@@ -5,10 +5,23 @@
 // Zoomed out the map shows one circle per ZIP area; zoomed in it shows facilities. Filters apply to both.
 "use strict";
 
-const STATUS_COLORS = {
-  pe: "#dc2626", possible_pe: "#f59e0b", possible_parent: "#a855f7", local_group: "#0d9488", corporate: "#64748b",
-  independent: "#16a34a", nonprofit: "#0ea5e9", unknown: "#a8a29e", employee_owned: "#db2777",
-};
+// The filter groups statuses: PE-backed, corporate chains and outside-owned places read as one kind
+// ("chain or outside-owned"), and "needs review" is a separate flag on the unreviewed leads.
+const GROUPS = [
+  { id: "chain", label: "Chain, PE-backed or outside-owned", color: "#dc2626", members: ["pe", "possible_pe", "possible_parent", "corporate"],
+    help: "Part of a chain, owned by a private equity firm, or run by an outside company (reviewed or still a lead). Open a place to see which, and the evidence." },
+  { id: "local_group", label: "Local group (one city or area)", color: "#0d9488", members: ["local_group"],
+    help: "Several locations that share a website, registry parent or signer, all in one city or within about 10 miles of each other, with no sign of an outside owner" },
+  { id: "employee_owned", label: "Employee-owned (ESOP)", color: "#db2777", members: ["employee_owned"], help: "Reviewed: owned by its employees (for example an ESOP), not private equity" },
+  { id: "independent", label: "Independent", color: "#16a34a", members: ["independent"], help: "We found no chain, parent or outside owner. Absence of evidence, not proof." },
+  { id: "nonprofit", label: "Nonprofit / government", color: "#0ea5e9", members: ["nonprofit"], help: "Listed as nonprofit or government" },
+  { id: "unknown", label: "Ownership not yet checked", color: "#a8a29e", members: ["unknown"], help: "We could not read enough to judge" },
+];
+const NEEDS_REVIEW = new Set(["possible_pe", "possible_parent"]);  // unreviewed leads
+const CHAIN = new Set(GROUPS[0].members);
+const STATUS_COLORS = {};
+GROUPS.forEach((g) => g.members.forEach((s) => { STATUS_COLORS[s] = g.color; }));
+const REVIEW_COLOR = "#f59e0b";
 const STATUS_HELP = {
   pe: "Verified private-equity owner",
   possible_pe: "Name looks like an investment vehicle; unconfirmed",
@@ -17,13 +30,14 @@ const STATUS_HELP = {
   local_group: "Several locations that share a website, registry parent or signer, all in one city or within about 10 miles of each other, with no sign of an outside owner",
 };
 const STATUS_ORDER = ["pe", "possible_pe", "possible_parent", "local_group", "corporate", "employee_owned", "independent", "nonprofit", "unknown"];
+const reviewTag = `<span class="needs-review">Needs review</span>`;
 const LIST_LIMIT = 60;
 const DETAIL_ZOOM = 8;  // below this: ZIP-area circles from overview.json; at or above: facilities from the area files
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), states: new Set(), showClosed: false, selected: null, owner: null, aboutOpen: false, lastHash: "", zips: {}, zip: "", dist: 0, zipCenter: null, ready: false, initial: null, q: "", map: null, mapReady: false, byId: new Map(),
+const state = { meta: null, owners: {}, rows: [], industries: new Set(), statuses: new Set(), reviewOnly: false, states: new Set(), showClosed: false, selected: null, owner: null, aboutOpen: false, lastHash: "", zips: {}, zip: "", dist: 0, zipCenter: null, ready: false, initial: null, q: "", map: null, mapReady: false, byId: new Map(),
   overview: {}, shards: new Map(), loading: new Set(), ownersPromise: null, selectedZ3: "", ownerHits: [] };
 
 const dataUrl = (name) => `data/${name}?v=${state.meta.version}`;
@@ -98,21 +112,31 @@ function renderChips() {
     }
   }
   $("state-block").hidden = state.meta.regions.length < 2;
-  $("legend").innerHTML = state.meta.statuses
-    .map((s) => `<span><i class="dot" style="background:${STATUS_COLORS[s.id]}"></i>${esc(s.label)}</span>`).join("");
+  $("legend").innerHTML = GROUPS.map((g) => `<span><i class="dot" style="background:${g.color}"></i>${esc(g.label)}</span>`).join("")
+    + `<span><i class="dot ring" style="border-color:${REVIEW_COLOR}"></i>Needs review</span>`;
 }
 
 function renderStatuses(counts) {
-  $("statuses").innerHTML = state.meta.statuses.map((s) => `
-    <label class="status" title="${esc(STATUS_HELP[s.id] ?? "")}">
-      <input type="checkbox" data-s="${s.id}" ${state.statuses.has(s.id) ? "checked" : ""}>
-      <i class="dot" style="background:${STATUS_COLORS[s.id]}"></i>${esc(s.label)}
-      <span class="count">${counts[s.id] ?? 0}</span>
-    </label>`).join("");
-  $("statuses").querySelectorAll("input").forEach((cb) => cb.addEventListener("change", () => {
-    cb.checked ? state.statuses.add(cb.dataset.s) : state.statuses.delete(cb.dataset.s);
+  const have = new Set(state.meta.statuses.map((s) => s.id));
+  const groups = GROUPS.map((g) => ({ ...g, members: g.members.filter((m) => have.has(m)) })).filter((g) => g.members.length);
+  const review = [...NEEDS_REVIEW].reduce((a, s) => a + (counts[s] ?? 0), 0);
+  $("statuses").innerHTML = groups.map((g) => `
+    <label class="status" title="${esc(g.help)}">
+      <input type="checkbox" data-g="${g.id}" ${g.members.some((m) => state.statuses.has(m)) ? "checked" : ""}>
+      <i class="dot" style="background:${g.color}"></i>${esc(g.label)}
+      <span class="count">${g.members.reduce((a, s) => a + (counts[s] ?? 0), 0)}</span>
+    </label>`).join("") + `
+    <label class="status review" title="Show only places whose ownership is still an unreviewed lead: a possible PE sponsor or a possible chain or outside owner">
+      <input type="checkbox" id="review-only" ${state.reviewOnly ? "checked" : ""}>
+      <i class="dot ring" style="border-color:${REVIEW_COLOR}"></i>Only places that need review
+      <span class="count">${review}</span>
+    </label>`;
+  $("statuses").querySelectorAll("input[data-g]").forEach((cb) => cb.addEventListener("change", () => {
+    const g = GROUPS.find((x) => x.id === cb.dataset.g);
+    g.members.forEach((m) => (cb.checked ? state.statuses.add(m) : state.statuses.delete(m)));
     update();
   }));
+  $("review-only").addEventListener("change", (e) => { state.reviewOnly = e.target.checked; update(); });
 }
 
 // --- ZIP filter (separate from the search box) ---
@@ -156,7 +180,7 @@ function matchesText(r) {
 }
 
 const detailMode = () => !!state.map && state.map.getZoom() >= DETAIL_ZOOM;
-const FLAGGED = new Set(["pe", "possible_pe", "possible_parent"]);
+const FLAGGED = CHAIN;
 
 function inView(r) {
   const b = state.map?.getBounds();
@@ -172,7 +196,7 @@ function update() {
     base = state.rows.filter((r) => passes(r) && (state.showClosed || !r.closure_note));
     hidden = state.showClosed ? 0 : state.rows.filter((r) => passes(r) && r.closure_note).length;
     base.forEach((r) => { counts[r.status] = (counts[r.status] ?? 0) + 1; });
-    shown = base.filter((r) => state.statuses.has(r.status));
+    shown = base.filter((r) => state.statuses.has(r.status) && (!state.reviewOnly || NEEDS_REVIEW.has(r.status)));
   } else {
     // Overview: counts per ZIP area from overview.json (search and ZIP filters apply once zoomed in).
     for (const [z3, o] of Object.entries(state.overview)) {
@@ -181,7 +205,7 @@ function update() {
         if (!state.industries.has(industry) || !state.states.has(st)) continue;
         if (closed && !state.showClosed) { hidden += n; continue; }
         counts[status] = (counts[status] ?? 0) + n;
-        if (state.statuses.has(status)) { total += n; if (FLAGGED.has(status)) flagged += n; }
+        if (state.statuses.has(status) && (!state.reviewOnly || NEEDS_REVIEW.has(status))) { total += n; if (FLAGGED.has(status)) flagged += n; }
       }
       if (total) areas.push({ z3, lat: o.lat, lon: o.lon, n: total, share: flagged / total, b: o.b });
     }
@@ -196,15 +220,16 @@ function update() {
 function renderSummary(detail, counts, shown, base, hidden, areas) {
   const sum = Object.values(counts).reduce((a, b) => a + b, 0);
   const total = sum || 1;
-  const bar = state.meta.statuses.filter((s) => counts[s.id])
-    .map((s) => `<i style="width:${(counts[s.id] / total) * 100}%;background:${STATUS_COLORS[s.id]}" title="${esc(s.label)}: ${counts[s.id]}"></i>`).join("");
-  const flagged = (counts.pe ?? 0) + (counts.possible_pe ?? 0);
+  const bar = GROUPS.map((g) => [g, g.members.reduce((a, s) => a + (counts[s] ?? 0), 0)]).filter(([, n]) => n)
+    .map(([g, n]) => `<i style="width:${(n / total) * 100}%;background:${g.color}" title="${esc(g.label)}: ${n}"></i>`).join("");
+  const flagged = [...CHAIN].reduce((a, s) => a + (counts[s] ?? 0), 0);
+  const review = [...NEEDS_REVIEW].reduce((a, s) => a + (counts[s] ?? 0), 0);
   const loading = state.loading.size ? " · loading…" : "";
   const closed = hidden ? `<div>${hidden.toLocaleString()} possibly closed or moved hidden</div>` : "";
   if (!sum) { $("summary").textContent = detail ? `No facilities in view match these filters${loading}.` : "No facilities match these filters."; return; }
   $("summary").innerHTML = detail
-    ? `<b>${shown.length.toLocaleString()}</b> of ${base.length.toLocaleString()} facilities in view · <b>${flagged}</b> flagged as PE or possible PE (${Math.round((flagged / total) * 100)}%)${loading}<div class="bar">${bar}</div>${closed}`
-    : `<b>${areas.reduce((a, r) => a + r.n, 0).toLocaleString()}</b> facilities in ${areas.length} ZIP areas · <b>${flagged}</b> flagged as PE or possible PE (${Math.round((flagged / total) * 100)}%)<div class="bar">${bar}</div>${closed}<div>Each circle is a ZIP area (redder = more flagged). Zoom in or click one to see places.</div>`;
+    ? `<b>${shown.length.toLocaleString()}</b> of ${base.length.toLocaleString()} facilities in view · <b>${flagged}</b> chain, PE-backed or outside-owned (${Math.round((flagged / total) * 100)}%), ${review} need review${loading}<div class="bar">${bar}</div>${closed}`
+    : `<b>${areas.reduce((a, r) => a + r.n, 0).toLocaleString()}</b> facilities in ${areas.length} ZIP areas · <b>${flagged}</b> chain, PE-backed or outside-owned (${Math.round((flagged / total) * 100)}%), ${review} need review<div class="bar">${bar}</div>${closed}<div>Each circle is a ZIP area (redder = more flagged). Zoom in or click one to see places.</div>`;
 }
 
 function renderList(detail, shown) {
@@ -220,7 +245,7 @@ function renderList(detail, shown) {
     <li><button type="button" data-id="${esc(r.id)}" data-z3="${esc(r.z3)}">
       <div class="r-name">${esc(r.name)}</div>
       <div class="r-sub">${esc(industryLabel(r.industry))} · ${esc(r.city)}${r.parent ? ` · ${esc(r.parent)}` : ""}</div>
-      <div class="r-tag"><i class="dot" style="background:${STATUS_COLORS[r.status]}"></i>${esc(statusLabel(r.status))}</div>
+      <div class="r-tag"><i class="dot" style="background:${STATUS_COLORS[r.status]}"></i>${esc(statusLabel(r.status))}${NEEDS_REVIEW.has(r.status) ? reviewTag : ""}</div>
     </button></li>`).join("") +
     (sorted.length > LIST_LIMIT ? `<li class="more">Showing the first ${LIST_LIMIT} in view. Zoom in or use the filters to narrow.</li>` : "");
   $("results").querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openFacility(b.dataset.id, b.dataset.z3, true)));
@@ -307,7 +332,7 @@ function openCard(r, fly) {
   ].filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("") + websiteRow(r);
   $("card-body").innerHTML = `
     <h2 id="card-title">${esc(r.name)}</h2>
-    <span class="badge" style="background:${STATUS_COLORS[r.status]}">${esc(statusLabel(r.status))}</span>
+    <span class="badge" style="background:${STATUS_COLORS[r.status]}">${esc(statusLabel(r.status))}</span>${NEEDS_REVIEW.has(r.status) ? reviewTag : ""}
     <p class="evidence">${esc(r.evidence)}</p>
     <dl>${dl}</dl>${ownersHtml(r)}`;
   $("card-body").querySelectorAll(".owner-link").forEach((b) => b.addEventListener("click", () => { closeCard(); openOwner(b.dataset.e); }));
@@ -549,7 +574,8 @@ function initMap() {
       paint: {
         "circle-color": ["interpolate", ["linear"], ["get", "share"], 0, "#64748b", 0.1, "#f59e0b", 0.35, "#dc2626"],
         "circle-opacity": 0.82, "circle-radius": ["min", 38, ["+", 7, ["*", 2.4, ["sqrt", ["get", "n"]]]]],
-        "circle-stroke-color": "#fff", "circle-stroke-width": 1,
+        "circle-stroke-color": ["match", ["get", "status"], "possible_pe", REVIEW_COLOR, "possible_parent", REVIEW_COLOR, "#fff"],
+        "circle-stroke-width": ["match", ["get", "status"], "possible_pe", 2.5, "possible_parent", 2.5, 1],
       },
     });
     map.addLayer({
@@ -592,7 +618,7 @@ function updateMap(detail, shown, areas) {
 // ALL view state lives in the URL (as in healthcare-map): filters, search, the map position and zoom, the open
 // facility card, the open owner panel and the About dialog. A copied link reproduces the exact view. Parameters
 // are in the hash so updating them never reloads the page or hits the server:
-//   #i=<industry|all>&st=<states>&s=<statuses>&q=<text>&c=1&map=<lat>,<lng>,<zoom>&f=<facility id>&o=<owner>&about=1
+//   #i=<industry|all>&st=<states>&g=<groups>&r=1&q=<text>&c=1&map=<lat>,<lng>,<zoom>&f=<facility id>&o=<owner>&about=1
 // (a plain ?query string is read too, so a link written either way works).
 const urlParams = () => new URLSearchParams(location.hash.length > 1 ? location.hash.slice(1) : location.search.slice(1));
 
@@ -603,7 +629,9 @@ function writeHash() {
   if (state.industries.size === active.length) p.set("i", "all");
   else if (!(state.industries.size === 1 && state.industries.has(defaultIndustry(state.meta)))) p.set("i", [...state.industries].join(","));
   if (state.states.size !== state.meta.regions.length) p.set("st", [...state.states].join(","));
-  if (state.statuses.size !== state.meta.statuses.length) p.set("s", [...state.statuses].join(","));
+  const gsel = GROUPS.filter((g) => g.members.some((m) => state.statuses.has(m))).map((g) => g.id);
+  if (gsel.length !== GROUPS.length) p.set("g", gsel.join(","));
+  if (state.reviewOnly) p.set("r", "1");
   if (state.showClosed) p.set("c", "1");
   if (state.q) p.set("q", state.q);
   if (state.zip) p.set("zip", state.zip);
@@ -625,7 +653,11 @@ function applyFilters(p) {
   const active = new Set(state.meta.industries.filter((i) => i.status === "active").map((i) => i.id));
   const ids = p.get("i") === "all" ? [...active] : (p.get("i") ?? "").split(",").filter((x) => active.has(x));
   state.industries = new Set(ids.length ? ids : [defaultIndustry(state.meta)]);
-  state.statuses = p.has("s") ? new Set(p.get("s").split(",")) : new Set(state.meta.statuses.map((s) => s.id));
+  const allStatuses = state.meta.statuses.map((s) => s.id);
+  if (p.has("g")) state.statuses = new Set(p.get("g").split(",").flatMap((id) => GROUPS.find((g) => g.id === id)?.members ?? []));
+  else if (p.has("s")) state.statuses = new Set(p.get("s").split(","));  // older links listed single statuses
+  else state.statuses = new Set(allStatuses);
+  state.reviewOnly = p.get("r") === "1";
   const sts = (p.get("st") ?? "").split(",").filter((x) => state.meta.regions.some((r) => r.state === x));
   state.states = new Set(sts.length ? sts : state.meta.regions.map((r) => r.state));
   state.showClosed = p.get("c") === "1";

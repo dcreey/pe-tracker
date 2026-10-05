@@ -149,3 +149,7 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 
 .review{margin:.75rem 0;padding:.6rem .75rem;border-left:4px solid var(--muted,#64748b);background:rgba(100,116,139,.1);border-radius:4px;font-size:.9rem}
 .review p{margin:.35rem 0}.review .sources{margin:.35rem 0;padding-left:1.1rem}.review-pe{border-left-color:#b91c1c}.review-not_pe{border-left-color:#15803d}
+
+.dot.ring{background:transparent;border:2.5px solid #f59e0b;box-sizing:border-box}
+.needs-review{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid #f59e0b;border-radius:999px;color:#b45309;font-size:11px;font-weight:600}
+.status.review{margin-top:6px;padding-top:8px;border-top:1px solid var(--line,#e2e8f0)}
