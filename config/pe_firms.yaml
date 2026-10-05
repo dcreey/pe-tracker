@@ -8,6 +8,165 @@
 # `suspected_pe: true` (believed PE-backed, sponsor not yet identified), which gives "possible_pe". Matching runs over a place's name, brand, CMS chain /
 # owner names, and (dentists, vets) text signals and outbound-link domains scraped from its website.
 firms:
+  - match: "aspire\\s*home\\s*health|peterson\\s*search\\s*partners"
+    parent: "Aspire Home Healthcare"
+    sponsor: "Peterson Partners"
+    reviewed: false
+    note: "Peterson Partners (a Utah private equity and search-fund investor) invested in Aspire Home Health Care in August 2023, and CMS lists Peterson Search Partners II, LP as an owner that reports itself as private equity. Other directories list different investors, so the current owner is unconfirmed."
+  - match: "help\\s*at\\s*home|prime\\s*home\\s*care|centerbridge"
+    parent: "Help at Home (Prime Home Care)"
+    sponsor: "Centerbridge Partners and The Vistria Group"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Centerbridge Partners and The Vistria Group, both private equity firms, acquired Help at Home from Wellspring Capital in 2020. Help at Home bought Prime Home Care (Maineville, Ohio) in November 2021. CMS lists Centerbridge Capital Partners III as an owner of the Prime Home Care agencies."
+      sources:
+        - {title: "Centerbridge: Help at Home acquired by Centerbridge and Vistria (2020)", url: "https://www.centerbridge.com/2020/10/30/help-at-home-acquired-by-centerbridge-partners-and-the-vistria-group-from-wellspring/"}
+        - {title: "PrivSource: Help at Home acquires Prime Home Care", url: "https://www.privsource.com/acquisitions/deal/RGSbGL"}
+  - match: "thl\\s*equity\\s*fund\\s*viii"
+    parent: "Sanctuary Hospice (THL)"
+    sponsor: "Thomas H. Lee Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "CMS ownership filings list 'THL Equity Fund VIII Investors (Hospice Care), L.P.' as an owner of Sanctuary Hospice, and the owner reports to CMS that it is a private equity company. THL Equity Fund VIII is a Thomas H. Lee Partners fund. Trade press describes THL as owning a hospice company (it also sold the hospice company Curo Health Services in 2018). We did not find a press release naming Sanctuary Hospice itself, so this rests on the CMS filing."
+      sources:
+        - {title: "PE Hub: Thomas H. Lee inks deal for Martis-backed Care Hospice", url: "https://pehub.com/thomas-h-lee-inks-deal-for-martis-backed-care-hospice"}
+        - {title: "Thomas H. Lee Partners (overview)", url: "https://en.wikipedia.org/wiki/Thomas_H._Lee_Partners"}
+  - match: "st\\.?\\s*croix\\s*hospice|partners\\s*group\\s*access\\s*pf"
+    parent: "St. Croix Hospice"
+    sponsor: "H.I.G. Capital"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "H.I.G. Capital bought St. Croix Hospice from The Vistria Group in October 2020 in a deal valued at $580 million. CMS also lists a Partners Group private equity fund (Partners Group Access PF 882) and Antares Capital as owners of some agencies; we did not find the co-investment terms."
+      sources:
+        - {title: "H.I.G. Capital: to acquire St. Croix Hospice (2020)", url: "https://hig.com/news/h-i-g-capital-to-acquire-st-croix-hospice/"}
+        - {title: "PrivSource: H.I.G. acquires St. Croix Hospice from Vistria", url: "https://www.privsource.com/acquisitions/deal/oMSyMO"}
+  - match: "compassus|ti\\s*v\\s*asc"
+    parent: "Compassus"
+    sponsor: "TowerBrook Capital Partners (jointly with Ascension)"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Compassus is jointly owned by the private equity firm TowerBrook Capital Partners and the Ascension health system, with roughly equal stakes, after a roughly $1 billion deal. CMS names its owners 'TI V ASC Compassus Investment Aggregator' (TowerBrook Investors V plus Ascension) and 'Ascension Capital', which reports itself to CMS as private equity. Because Ascension holds half, we label it PE-backed with the Ascension co-ownership stated."
+      sources:
+        - {title: "Hospice News: TowerBrook, Ascension Health to acquire Compassus for $1 billion", url: "https://hospicenews.com/tag/trimedix/"}
+        - {title: "PE Stakeholder Project: Compassus and private equity joint ventures", url: "https://pestakeholder.org/news/compassus-private-equitys-joint-venture-playbook/"}
+  - match: "adoration\\s*hospice|kkr\\s*americas\\s*fund"
+    parent: "BrightSpring Health Services (Adoration)"
+    reviewed: true
+    review:
+      verdict: minority
+      date: "2026-10-05"
+      summary: "Adoration Home Health and Hospice became part of BrightSpring Health Services (Nasdaq: BTSG) in 2018. KKR was the majority shareholder, with about 54% as of a June 2025 filing, but SEC filings in 2026 show KKR down to about 22% and then 14% after secondary sales. It is now a public company with KKR as a shrinking minority holder, so we do not label it PE-backed."
+      sources:
+        - {title: "Home Health Care News: KKR to offload 16.1M BrightSpring shares (2025)", url: "https://homehealthcarenews.com/2025/06/investment-firm-kkr-to-offload-16-1m-brightspring-shares-in-secondary-offering/"}
+        - {title: "SEC: BrightSpring Schedule 13D/A (2026)", url: "https://www.sec.gov/Archives/edgar/data/0001865782/000114036126024308/primary_doc.xml"}
+  - match: "revelstoke|the\\s*care\\s*team|traditions\\s*health|homestead\\s*hospice"
+    parent: "The Care Team (Revelstoke)"
+    sponsor: "Revelstoke Capital Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "The Care Team is a portfolio company of Revelstoke Capital Partners and has acquired hospice operations including Crossroads Hospice (2022) and select Traditions Health hospice operations in Illinois, Indiana, Ohio and Virginia. CMS lists Revelstoke Capital Partners Fund II as an owner of Homestead Hospice of Ohio and Traditions Health. Traditions Health itself was owned by the family investment firm Dorilton Capital Advisors before that sale."
+      sources:
+        - {title: "Home Care Magazine: Care Team acquires select assets of Traditions Health", url: "https://www.homecaremag.com/news/care-team-acquires-select-assets-traditions-health"}
+        - {title: "PrivSource: The Care Team (Revelstoke-backed) acquires select Traditions Health hospice operations", url: "https://www.privsource.com/acquisitions/deal/5ZSp26"}
+  - match: "sun\\s*comfort|suncrest\\s*hospice"
+    parent: "Suncrest Hospice"
+    sponsor: "Court Square Capital Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Sun Comfort Parent, L.P. is ultimately managed by Comfort Parent GP, LLC, the general partner of CSC Comfort Co-Invest Aggregator, L.P., which is part of the Court Square Capital Partners family of funds. Oregon health regulators published the filing for a transaction accepted in February 2026 in which Comfort Buyer, LLC would acquire Suncrest Health Services. The owner reports to CMS that it is a private equity company."
+      sources:
+        - {title: "Oregon Health Authority: Suncrest transaction summary", url: "https://www.oregon.gov/oha/HPA/HP/HCMOPageDocs/068-transaction-summary.pdf"}
+  - match: "bristol\\s*hospice|webster\\s*equity"
+    parent: "Bristol Hospice"
+    sponsor: "Webster Equity Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Webster Equity Partners bought Bristol Hospice in 2017 and has grown it through acquisitions, including Optimal Health Services and Suncrest's Colorado operations in 2018. In 2025 Webster hired Goldman Sachs to arrange a continuation fund of about $2.5 billion for Bristol rather than sell it, so Webster remains in control."
+      sources:
+        - {title: "Octus: Webster Equity taps Goldman Sachs for Bristol Hospice CV", url: "https://octus.com/resources/articles/webster-equity-taps-goldman-sachs-for-bristol-hospice-cv/"}
+        - {title: "Hospice News: Webster Equity-backed Bristol acquires Sojourn", url: "https://www.pehub.com/webster-equity-backed-bristol-hospice-acquires-sojourn-hospice-palliative-care/"}
+  - match: "aveanna|bain\\s*capital\\s*fund"
+    parent: "Aveanna Healthcare"
+    sponsor: "Bain Capital and J.H. Whitney Capital Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Aveanna Healthcare (Nasdaq: AVAH) is publicly traded, but a secondary source reports that Bain Capital holds about 40% of shares and J.H. Whitney Capital Partners about 25%, so private equity firms hold roughly 65%. It was formed in 2017 from Epic Health Services and PSA Healthcare. CMS lists Bain Capital Fund XI as an owner. Ownership percentages come from a secondary source and may be out of date."
+      sources:
+        - {title: "PE Stakeholder Project: Aveanna Healthcare and debt", url: "https://pestakeholder.org/news/can-private-equity-owned-aveanna-healthcare-dig-itself-out-from-under-a-pile-of-debt/"}
+        - {title: "Levin Associates: owner snapshots", url: "https://healthcare.levinassociates.com/?p=122469"}
+  - match: "three\\s*oaks\\s*hospice|martis\\s*partners"
+    parent: "Three Oaks Hospice"
+    sponsor: "Martis Capital"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Martis Capital, a healthcare private equity fund, was reported in October 2024 to be buying Three Oaks Hospice for about $150 million, from the private equity investors who founded it in 2019 (Petra Capital Partners, Granite Growth Health Partners, Health Velocity Capital). CMS lists Martis Partners IV, LP as an owner. Whichever firm holds it, it is private equity-backed."
+      sources:
+        - {title: "Hospice News: Martis Capital rumored to purchase Three Oaks Hospice (2024)", url: "https://hospicenews.com/2024/10/18/martis-capital-rumored-to-purchase-three-oaks-hospices-in-150m-dealthree-oaks-hospice-sale/"}
+  - match: "alden\\s*network"
+    parent: "The Alden Network"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "Owned by The Alden Group, Ltd., with indirect owners from three families (Elisco, Magnusson and Schullo) holding stakes through family trusts. Alden Management Services runs the homes. The 'Investments' in 'Alden of Waterford Investments LLC', which triggered the flag, is a family holding entity. No private equity firm found."
+      sources:
+        - {title: "Nursing Home Database: Alden Network chain analysis", url: "https://www.nursinghomedatabase.com/analysis/chain/504"}
+        - {title: "ProPublica Nursing Home Inspect: Alden Estates of Northmoor", url: "https://projects.propublica.org/nursing-homes/homes/h-145888"}
+  - match: "divine\\s*healthcare\\s*management"
+    parent: "Divine Healthcare Management"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "CMS lists individuals as the owners: for Divine Rehabilitation and Nursing at Toledo, Isaak Markovits and Ilan Richland each hold 50% through a holding LLC. 'Goldstar Capital Partners LLC', the name that triggered the flag, appears to be an owner's holding company; we found no fund or outside sponsor. No private equity firm found."
+      sources:
+        - {title: "ProPublica Nursing Home Inspect: Divine Healthcare Management", url: "https://projects.propublica.org/nursing-homes/affiliate/a-186"}
+  - match: "atrium\\s*centers|amicus\\s*capital\\s*holdings"
+    parent: "Atrium Centers"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "CMS lists Amicus Capital Holdings, Inc. and its Employee Stock Ownership Trust as an indirect owner, so the company is employee-owned. 'Capital' in the name triggered the flag. Atrium Centers also ceased managing 13 Ohio homes when CommuniCare took them over in 2018. No private equity firm found."
+      sources:
+        - {title: "Nursing Home Database: Atrium Centers, Inc.", url: "https://www.nursinghomedatabase.com/owner/ATRIUM CENTERS, INC."}
+        - {title: "BioSpace: CommuniCare acquires 13 Ohio skilled nursing centers", url: "https://www.biospace.com/communicare-family-of-companies-acquires-13-skilled-nursing-centers-in-ohio"}
+  - match: "dover\\s*(?:hospice|home\\s*health|health)|dover\\s*capital"
+    parent: "Dover Health"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "Dover Health is a subsidiary of The Dover Companies, a St. Louis-based senior living and health care services operator that launched the home health and hospice business in 2024 and expanded into the Chicago area by buying Centered Care Hospice and Cornerstone Home Health. 'Dover Capital Management' in the owner list appears to be the operator's own entity. No private equity firm found."
+      sources:
+        - {title: "Hospice News: Dover Health acquires Chicago-area hospice and home health agencies (2024)", url: "https://hospicenews.com/2024/06/06/dover-health-acquires-chicago-area-hospice-home-health-agencies/"}
+  - match: "cch\\s*healthcare"
+    parent: "CCH Healthcare"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "CMS lists holding LLCs and trusts as the owners of CCH's Ohio homes (for example Northcrest Westlake Healthcare Holdings, Capital Holdings Trust, Sunlight Holdings Trust), and an individual operator, Chaim Hertanu, is associated with several of the homes. The flag came from the name 'Capital Finance LLC', which also appears across other family-run operators. We found no fund or outside sponsor, so this is a weaker finding than the others: absence of evidence, not a statement from the company."
+      sources:
+        - {title: "Nursing Home Database: Chaim Hertanu", url: "https://nursinghomedatabase.com/owner/CHAIM HERTANU"}
   - match: "elara\\s*caring|kelso\\s*hh|\\bbw\\s*(?:gl|homecare|nhhc)\\b"
     parent: "Elara Caring"
     sponsor: "Blue Wolf Capital Partners, Kelso & Company, KKR (lender group) and Ares Management"
@@ -158,7 +317,17 @@ firms:
   - {match: "smile\\s*doctors", parent: Smile Doctors}
   - {match: "dental\\s*365", parent: Dental365}
   # --- Added from research (sources are secondary reporting; verify before marking reviewed) ---
-  - {match: "great\\s*lakes\\s*dental\\s*partners|chicagoland\\s*smile", parent: Great Lakes Dental Partners, sponsor: Shore Capital Partners, reviewed: false, source: "https://www.beckersdental.com/dso-dpms/great-lakes-dental-partners-midwest-presence-grows-with-latest-affiliation/", note: "Chicagoland Smile Group; 35+ locations in IL and IN."}
+  - match: "great\\s*lakes\\s*dental\\s*partners|chicagoland\\s*smile"
+    parent: "Great Lakes Dental Partners"
+    sponsor: "Shore Capital Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Shore Capital Partners recapitalized Chicagoland Smile Group and formed Great Lakes Dental Partners, a Chicago-based dental support organization, to provide administrative services. A Shore partner sits on its board as a director. Founder and president Dr. Roshan Parikh remains involved."
+      sources:
+        - {title: "Becker's Dental: Great Lakes Dental Partners' Midwest presence grows", url: "https://www.beckersdental.com/dso-dpms/great-lakes-dental-partners-midwest-presence-grows-with-latest-affiliation/"}
+        - {title: "Private equity directory listing", url: "https://privateequityinfo.com/directory/private-equity-portfolio-company/great-lakes-dental-partners"}
   - match: "pro\\s*smile|destiny\\s*dental"
     parent: ProSmile
     sponsor: "TriSpan"
@@ -171,7 +340,7 @@ firms:
         - {title: "TriSpan press release on ProSmile (2024)", url: "https://trispanllp.com/trispan-core/core-content/wp-content/core-media/2024/09/ProSmile-Press-release-VF.pdf"}
         - {title: "PG Dental announces launch of ProSmile", url: "https://www.newswire.com/news/pg-dental-announces-launch-of-prosmile-21277309"}
   - {match: "decision\\s*one\\s*dental|decisionone", parent: DecisionOne Dental Partners, suspected_pe: true, source: "https://pitchbook.com/profiles/company/222677-38", note: "Itasca, IL; described as private equity-backed; sponsor not recorded."}
-  - {match: "dental\\s*one\\s*partners|dentalone", parent: DentalOne Partners, suspected_pe: true, source: "https://www.beckersdental.com/dso-dpms/mid-atlantic-dental-acquires-dentalone/", note: "Acquired by Mid-Atlantic Dental Partners (a PE-backed DSO per trade press); about 150 offices, HQ Plano TX. Sponsor not confirmed. The registry also names Dental Professionals of Illinois, P.C. as a parent; that link is unverified."}
+  - {match: "dental\\s*one\\s*partners|dentalone", parent: DentalOne Partners, suspected_pe: true, source: "https://www.beckersdental.com/dso-dpms/mid-atlantic-dental-acquires-dentalone/", note: "One directory names S.C. Goldman & Company as the sponsor behind Mid-Atlantic Dental Partners; we could not confirm that. Acquired by Mid-Atlantic Dental Partners (a PE-backed DSO per trade press); about 150 offices, HQ Plano TX. Sponsor not confirmed. The registry also names Dental Professionals of Illinois, P.C. as a parent; that link is unverified."}
   - {match: "dental\\s*professionals\\s*of\\s*illinois", parent: Dental Professionals of Illinois, note: "Parent named in the NPI registry for ~66 Illinois dental registrations; relationship to DentalOne Partners unverified."}
   - {match: "smalltown\\s*dental", parent: Smalltown Dental Management, note: "Named as a parent in the NPI registry (~16 Illinois registrations); ownership not researched."}
   - {match: "united\\s*dental\\s*partners|udpdso", parent: United Dental Partners, note: "Operates sites under udpdso.com (named in practice terms pages); ownership not researched."}
