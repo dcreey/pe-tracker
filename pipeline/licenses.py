@@ -85,3 +85,38 @@ def lapsed_note(row: dict, idx: dict) -> str:
     name = f"{h['first_name'].title()} {h['last_name'].title()}"
     return (f"Listed under {name}, whose Illinois license is {status}" + (f" (expired {when:%B %Y})" if when else "")
             + ". The practice may have been sold, moved or closed.")
+
+
+def address_index(region_id: str, idx: dict) -> dict:
+    """street key -> (individual dentist NPIs at that address, how many matched an Illinois license, how many of those are active)."""
+    from . import nppes
+
+    f = paths.SHARED / f"nppes_{region_id}_dental.parquet"
+    if not f.exists() or not idx:
+        return {}
+    out = {}
+    for r in pl.read_parquet(f).filter(pl.col("entity") == "1").iter_rows(named=True):
+        key = nppes.street_key(r["address"] or "", r["zip"] or "")
+        fn, ln = _toks(r["first_name"]), _toks(r["last_name"])
+        n, m, a = out.get(key, (0, 0, 0))
+        n += 1
+        hits = [h for h in idx.get((fn[0], ln[-1]), [])
+                if (h["zip"] or "")[:5] == (r["zip"] or "")[:5] or (h["city"] or "").lower() == (r["city"] or "").lower()] if fn and ln else []
+        if hits:
+            m += 1
+            a += any(h["license_status"] not in NOT_ACTIVE for h in hits)
+        out[key] = (n, m, a)
+    return out
+
+
+def address_note(row: dict, addr_idx: dict) -> str:
+    """A small practice whose registry dentists, found at its street address, all have lapsed Illinois licenses."""
+    from . import nppes
+
+    if not addr_idx or row["industry"] != "dentist" or row["status"] in ("pe", "possible_pe", "corporate"):
+        return ""
+    n, m, a = addr_idx.get(nppes.street_key(row["address"] or "", row["zip"] or ""), (0, 0, 0))
+    if n and n <= 2 and m >= 1 and a == 0:
+        return (f"The national provider registry lists {n} dentist{'s' if n > 1 else ''} at this address, and the Illinois license"
+                f"{'s of those we could match have' if m > 1 else ' of the one we could match has'} lapsed. The practice may have been sold, moved or closed.")
+    return ""

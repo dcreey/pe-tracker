@@ -86,8 +86,8 @@ function renderChips() {
   const current = state.industries.size === 1 ? [...state.industries][0] : "all";
   const fmt = (n) => n.toLocaleString();
   box.innerHTML = `<select id="industry-select" aria-label="Industry">
-    ${active.map((i) => `<option value="${esc(i.id)}"${current === i.id ? " selected" : ""}>${esc(i.label)} (${fmt(i.total)})</option>`).join("")}
-    <option value="all"${current === "all" ? " selected" : ""}>All industries (${fmt(active.reduce((n, i) => n + i.total, 0))})</option>
+    ${active.map((i) => `<option value="${esc(i.id)}"${current === i.id ? " selected" : ""}>${esc(i.label)}</option>`).join("")}
+    <option value="all"${current === "all" ? " selected" : ""}>All industries</option>
     ${state.meta.industries.filter((i) => i.status !== "active").map((i) => `<option value="" disabled title="Source: ${esc(i.source)}">${esc(i.label)}: coming soon</option>`).join("")}
   </select>`;
   $("industry-select").addEventListener("change", (e) => {

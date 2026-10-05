@@ -190,3 +190,37 @@ def match_places(places: pl.DataFrame, n: pl.DataFrame, region_id: str = "il") -
                             "parent_n": 0, "mail_state": solo[0]["mail_state"], "mail_city": solo[0]["mail_city"], "mail_n": 1,
                             "il_n": 1, "primary_state": solo[0]["state"], "affiliation": None, "ep_domain": None, "ep_n": 0}
     return out
+
+
+STATUS_STAMP = "20050523-20260913"
+
+
+def build_status(force: bool = False) -> pl.DataFrame:
+    """Enumeration, last-update and deactivation dates for every dental NPI with a primary location in a loaded
+    state. Kept separate from the NPI table so the registry matching does not change. Unpacks the 11.7 GB main
+    file from the monthly archive, reads it with DuckDB, then deletes it."""
+    import subprocess
+
+    shared = paths.ensure(paths.SHARED)
+    out = shared / "nppes_status.parquet"
+    if out.exists() and not force:
+        return pl.read_parquet(out)
+    d = paths.RAW / "nppes"
+    csv = d / f"npidata_pfile_{STATUS_STAMP}.csv"
+    zips = sorted(d.glob("NPPES_*.zip"))
+    if not csv.exists():
+        with open(csv, "wb") as f:
+            subprocess.run(["unzip", "-p", str(zips[-1]), csv.name], stdout=f, check=True)
+    try:
+        tax = " or ".join(f'regexp_matches("Healthcare Provider Taxonomy Code_{i}", \'{DENTAL_TAXONOMY}\')' for i in range(1, 16))
+        duckdb.connect().execute(f"""copy (
+            select "NPI" as npi, "Entity Type Code" as entity, "Provider Enumeration Date" as enumerated, "Last Update Date" as last_update,
+                   "NPI Deactivation Reason Code" as deact_reason, "NPI Deactivation Date" as deact_date, "NPI Reactivation Date" as react_date,
+                   "Provider Business Practice Location Address State Name" as state
+            from read_csv('{csv}', header=true, all_varchar=true, ignore_errors=true)
+            where ({tax})
+              and "Provider Business Practice Location Address State Name" in ('IL', 'OH')
+          ) to '{out}' (format parquet, compression zstd)""")
+    finally:
+        csv.unlink(missing_ok=True)
+    return pl.read_parquet(out)

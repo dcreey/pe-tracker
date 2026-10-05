@@ -364,13 +364,14 @@ def run(region: Region) -> None:
     dns = closure.dns_dead({closure._host(r["website"]) for r in scraped_rows
                             if r["industry"] in SCRAPED and r["website"] and (web.get(r["id"]) or {}).get("scrape_status") == "failed"})
     lic = licenses.load() if region.state == "IL" else {}
+    addr = licenses.address_index(region.id, lic) if lic else {}
     for r, out in zip(scraped_rows, res):
         w, tx = web.get(r["id"]), texts.get(r["id"], "")
         scraped = r["industry"] in SCRAPED
-        out["closure_note"] = (closure.note(r, w, tx, dns, r["id"] in regs) or licenses.lapsed_note(r, lic) or stale.get(r["id"], "")) if scraped else ""
+        out["closure_note"] = (closure.note(r, w, tx, dns, r["id"] in regs) or licenses.lapsed_note(r, lic) or licenses.address_note({**r, "status": out["status"]}, addr) or stale.get(r["id"], "")) if scraped else ""
         out["site_note"] = closure.site_note(r, w, tx, dns, r["id"] in regs) if scraped else ""
     print(f"  possibly closed: {sum(1 for o in res if o['closure_note'])} places"
-          f" ({sum(1 for o in res if o['closure_note'].startswith('Listed under'))} from a lapsed Illinois license); website notes: {sum(1 for o in res if o['site_note'])}")
+          f" ({sum(1 for o in res if o['closure_note'].startswith(('Listed under', 'The national provider')))} from a lapsed Illinois license); website notes: {sum(1 for o in res if o['site_note'])}")
     new = ["status", "parent", "pe_sponsor", "evidence", "confidence", "review_lead", "closure_note", "site_note", "group_key"]
     df = df.select([c for c in df.columns if c not in new]).hstack(pl.DataFrame(res, schema={c: pl.String for c in new}))
     df.write_parquet(path)
