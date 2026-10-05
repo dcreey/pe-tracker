@@ -8,15 +8,62 @@
 # `suspected_pe: true` (believed PE-backed, sponsor not yet identified), which gives "possible_pe". Matching runs over a place's name, brand, CMS chain /
 # owner names, and (dentists, vets) text signals and outbound-link domains scraped from its website.
 firms:
+  - match: "communicare|rosedale\\s*family"
+    parent: CommuniCare Health
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "Family-owned since 1984 (chairman Stephen Rosedale). The earlier possible-PE flag came only from owner names such as 'Rosedale Family Investment Company', which look like investment vehicles but are family holding entities. No private equity investor found."
+      sources:
+        - {title: "Business Journal Daily: CommuniCare purchase", url: "https://businessjournaldaily.com/?p=123636"}
+        - {title: "CommuniCare Health: company site", url: "https://communicarehealth.com/?p=1231"}
+  - match: "trilogy\\s*health"
+    parent: Trilogy Health Services
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "Trilogy was bought in 2015 by Griffin-American Healthcare REIT III (70%) and NorthStar Healthcare Income (30%), both non-traded real estate investment trusts, with leadership holding about 4%. In September 2024 American Healthcare REIT (NYSE: AHR) bought the remaining 24% and is now the sole owner. A public REIT is not private equity."
+      sources:
+        - {title: "Senior Housing News: American Healthcare REIT buys remaining stake in Trilogy (2024)", url: "https://seniorhousingnews.com/2024/09/24/american-healthcare-reit-buys-remaining-ownership-stake-of-trilogy-for-258m/"}
+        - {title: "Skilled Nursing News: AHR acquires remaining interest in Trilogy", url: "https://skillednursingnews.com/2024/09/american-healthcare-reit-acquires-remaining-interest-in-trilogy/"}
+        - {title: "Senior Housing News: NorthStar, Griffin-American close on Trilogy (2015)", url: "https://seniorhousingnews.com/?p=22535"}
   - match: "\\bUS RENAL CARE\\b|\\bU\\.?S\\.? RENAL\\b"
     parent: US Renal Care
-    sponsor: Leonard Green & Partners
-    reviewed: false
-    note: Seed entry; verify current ownership before publishing.
+    sponsor: "Bain Capital, Summit Partners and Revelstoke Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Bain Capital Private Equity, Summit Partners and Revelstoke Partners acquired US Renal Care in 2019, with management participating. Leonard Green & Partners, an earlier investor, exited in that deal. We found no later change."
+      sources:
+        - {title: "Bain Capital: US Renal Care to be acquired (2019)", url: "https://www.baincapital.com/news/us-renal-care-be-acquired-investor-group"}
+        - {title: "Summit Partners announcement", url: "https://www.summitpartners.com/news/u-s-renal-care-to-be-acquired-by-investor-group"}
 
   # --- Dental chains (corporate unless a sponsor is given; verify before adding sponsors) ---
-  - {match: "heartland\\s*dental", parent: Heartland Dental, sponsor: KKR, reviewed: false, note: "Seed; verify."}
-  - {match: "aspen\\s*dental", parent: Aspen Dental / ADMS, sponsor: "Leonard Green & Partners and Ares Management", reviewed: false, source: "https://www.businesswire.com/news/home/20170613005513/en/Ares-Management-Leonard-Green-Increase-Ownership-Aspen", note: "Majority-owned by the two funds per a June 2017 announcement; American Securities held a minority stake. Verify current ownership."}
+  - match: "heartland\\s*dental"
+    parent: Heartland Dental
+    sponsor: "KKR"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "KKR holds a majority interest, with Ontario Teachers' Pension Plan and company leadership as additional owners. Current 2025 sources still describe this structure."
+      sources:
+        - {title: "Becker's Dental: Heartland finalizes majority interest deal", url: "https://www.beckersdental.com/dso-dpms/heartland-dental-finalizes-majority-interest-acquisition-deal-5-things-to-know"}
+        - {title: "Ontario Teachers'", url: "https://www.otpp.com/news/article/-/article/788242"}
+  - match: "aspen\\s*dental"
+    parent: Aspen Dental / ADMS
+    sponsor: "Leonard Green & Partners and Ares Management"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Private equity funds managed by Leonard Green & Partners and Ares Management hold the majority (about 80%); American Securities, management and dentists hold the rest. The ownership announcement is from 2017 and we found no later change."
+      sources:
+        - {title: "Ares / Leonard Green increase ownership (2017)", url: "https://www.businesswire.com/news/home/20170613005513/en/Ares-Management-Leonard-Green-Increase-Ownership-Aspen"}
+        - {title: "Becker's Dental summary", url: "https://www.beckersdental.com/uncategorized/ares-management-and-leonard-green-partners-boost-stakes-in-aspen-dental-management-5-key-notes/"}
   - {match: "pacific\\s*dental(\\s*services)?\\b", parent: Pacific Dental Services}
   - {match: "western\\s*dental", parent: Western Dental, source: "https://www.beckersdental.com/?p=1314", note: "Acquired by Sonrava Health in June 2022; sponsor not researched."}
   - {match: "smile\\s*brands|bright\\s*now", parent: Smile Brands}
@@ -34,31 +81,106 @@ firms:
   - {match: "dental\\s*365", parent: Dental365}
   # --- Added from research (sources are secondary reporting; verify before marking reviewed) ---
   - {match: "great\\s*lakes\\s*dental\\s*partners|chicagoland\\s*smile", parent: Great Lakes Dental Partners, sponsor: Shore Capital Partners, reviewed: false, source: "https://www.beckersdental.com/dso-dpms/great-lakes-dental-partners-midwest-presence-grows-with-latest-affiliation/", note: "Chicagoland Smile Group; 35+ locations in IL and IN."}
-  - {match: "pro\\s*smile|destiny\\s*dental", parent: ProSmile, sponsor: TriSpan, reviewed: false, source: "https://beckersdental.com/dso-dpms/44411-prosmile-expands-into-midwest-with-latest-acquisition.html", note: "ProSmile acquired Destiny Dental (IL, IN, MI, WI)."}
+  - match: "pro\\s*smile|destiny\\s*dental"
+    parent: ProSmile
+    sponsor: "TriSpan"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "ProSmile has been backed by the private equity firm TriSpan since a 2019 recapitalization, and TriSpan's own 2024 press release covers ProSmile's purchase of Destiny Dental practices in Illinois, Indiana, Michigan and Wisconsin."
+      sources:
+        - {title: "TriSpan press release on ProSmile (2024)", url: "https://trispanllp.com/trispan-core/core-content/wp-content/core-media/2024/09/ProSmile-Press-release-VF.pdf"}
+        - {title: "PG Dental announces launch of ProSmile", url: "https://www.newswire.com/news/pg-dental-announces-launch-of-prosmile-21277309"}
   - {match: "decision\\s*one\\s*dental|decisionone", parent: DecisionOne Dental Partners, suspected_pe: true, source: "https://pitchbook.com/profiles/company/222677-38", note: "Itasca, IL; described as private equity-backed; sponsor not recorded."}
   - {match: "dental\\s*one\\s*partners|dentalone", parent: DentalOne Partners, suspected_pe: true, source: "https://www.beckersdental.com/dso-dpms/mid-atlantic-dental-acquires-dentalone/", note: "Acquired by Mid-Atlantic Dental Partners (a PE-backed DSO per trade press); about 150 offices, HQ Plano TX. Sponsor not confirmed. The registry also names Dental Professionals of Illinois, P.C. as a parent; that link is unverified."}
   - {match: "dental\\s*professionals\\s*of\\s*illinois", parent: Dental Professionals of Illinois, note: "Parent named in the NPI registry for ~66 Illinois dental registrations; relationship to DentalOne Partners unverified."}
   - {match: "smalltown\\s*dental", parent: Smalltown Dental Management, note: "Named as a parent in the NPI registry (~16 Illinois registrations); ownership not researched."}
   - {match: "united\\s*dental\\s*partners|udpdso", parent: United Dental Partners, note: "Operates sites under udpdso.com (named in practice terms pages); ownership not researched."}
   # --- Ohio research (secondary sources; verify before marking reviewed) ---
-  - {match: "\\bmedvet\\b", parent: MedVet, sponsor: "Leonard Green & Partners (minority)", reviewed: false, source: "https://www.leonardgreen.com/medvet-receives-financing-to-support-continued-growth-in-specialty-healthcare-for-pets", note: "LGP minority investment and an Oak Hill Advisors loan in June 2024; Goldman Sachs Merchant Banking invested in 2019. Verify current ownership."}
-  - {match: "refresh\\s*dental|gorefreshdental", parent: Refresh Dental, sponsor: ABRY Partners, reviewed: false, source: "https://www.ftc.gov/es/legal-library/search?page=621", note: "ABRY Senior Equity IV acquired Refresh Dental Holdings (2015 FTC filing); Pittsburgh-based. Current ownership not confirmed."}
+  - match: "\\bmedvet\\b"
+    parent: MedVet
+    reviewed: true
+    review:
+      verdict: minority
+      date: "2026-10-05"
+      summary: "Leonard Green & Partners made a minority investment in June 2024, giving earlier minority shareholders an exit. MedVet describes itself as veterinarian-owned: about 95% of owners are current or retired doctors and employees. A private equity firm is an investor, not the controlling owner, so we do not label it PE-backed."
+      sources:
+        - {title: "Leonard Green: MedVet financing (2024)", url: "https://www.leonardgreen.com/medvet-receives-financing-to-support-continued-growth-in-specialty-healthcare-for-pets"}
+        - {title: "Goldman Sachs Merchant Banking recapitalizes MedVet (2019)", url: "https://www.privsource.com/acquisitions/deal/VnS5gk"}
+  - match: "refresh\\s*dental|gorefreshdental|north\\s*american\\s*dental\\s*group"
+    parent: Refresh Dental
+    reviewed: true
+    review:
+      verdict: holding
+      date: "2026-10-05"
+      summary: "ABRY Partners (with Riverside) sold the company, since renamed North American Dental Group, to Jacobs Holding AG in 2019. Jacobs Holding is a family-owned investment holding company, not a private equity fund, so we do not label it PE-backed. It was PE-backed before 2019."
+      sources:
+        - {title: "Levin Associates: ABRY and Riverside sell the dental service organization (2019)", url: "https://healthcare.levinassociates.com/2019/08/26/abry-partners-and-the-riverside-company-sell-dental-service-organization/"}
+        - {title: "FTC filing: ABRY acquires Refresh Dental Holdings", url: "https://www.ftc.gov/es/legal-library/search?page=621"}
   - {match: "comfort\\s*dental", parent: Comfort Dental (franchise), note: "A franchise system (individual franchise owners), not a single owner; no PE found."}
   - {match: "alternate\\s*solutions\\s*health", parent: Alternate Solutions Health Network, sponsor: General Atlantic, reviewed: false, source: "https://privateequityinfo.com/directory/private-equity-portfolio-company/alternate-solutions-health-network", note: "Kettering, Ohio home health and hospice joint-venture partner of health systems; reported PE-backed by General Atlantic. Verify."}
   - {match: "\\bpacs\\s*(group|holdings)", parent: PACS Group, note: "Publicly traded (NYSE: PACS) since April 2024; not private equity."}
   # --- Veterinary chains ---
-  - {match: "\\bvetcor\\b", parent: VetCor, suspected_pe: true, note: "Flagged by the project owner as likely PE-backed; sponsor not yet researched."}
+  - match: "\\bvetcor\\b"
+    parent: VetCor
+    sponsor: "Oak Hill Capital Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Oak Hill Capital Partners led a 2018 recapitalization alongside Harvest Partners, Cressey & Company and management. We found no later change of ownership."
+      sources:
+        - {title: "Oak Hill: leads recapitalization of VetCor (2018)", url: "https://oakhill.com/2018/06/15/oak-hill-capital-partners-leads-recapitalization-of-vetcor-alongside-harvest-partners-cressey-company-and-management/"}
   - {match: "rarebreed", parent: Rarebreed Veterinary Partners}
   - {match: "encore\\s*vet", parent: Encore Vet Group}
   - {match: "\\bvca\\b", parent: VCA Animal Hospitals (Mars)}
   - {match: "banfield\\s*pet", parent: Banfield Pet Hospital (Mars)}
   - {match: "blue\\s*pearl", parent: BluePearl (Mars)}
-  - {match: "national\\s*veterinary\\s*associates|\\bnva\\b", parent: National Veterinary Associates, sponsor: JAB Holding, reviewed: false, note: "Seed; JAB is an investment holding company; verify."}
+  - match: "national\\s*veterinary\\s*associates|\\bnva\\b"
+    parent: National Veterinary Associates
+    reviewed: true
+    review:
+      verdict: holding
+      date: "2026-10-05"
+      summary: "Ares Management and OMERS (private equity) sold NVA to JAB in 2019, and management kept a significant minority stake. JAB is a holding company controlled by the Reimann family, not a private equity fund, so we do not label it PE-backed. It was PE-backed until 2019."
+      sources:
+        - {title: "Ares: agrees to sell NVA to JAB (2019)", url: "https://ir.aresmgmt.com/news/ares-management-agrees-to-sell-nva-the-leading-independent-veterinary-platform-to-jab-investors/1ebc7de7-22b7-495b-ae74-ecb3423491bc"}
+        - {title: "PE Professional: Ares and OMERS sell NVA to JAB", url: "https://peprofessional.com/2019/06/ares-omers-sell-nva-jab/"}
   - {match: "petvet\\s*care", parent: PetVet Care Centers, sponsor: KKR, reviewed: false, note: "Seed; verify."}
-  - {match: "thrive\\s*pet", parent: Thrive Pet Healthcare, sponsor: Morgan Stanley Capital Partners, reviewed: false, source: "https://www.privateequitywire.co.uk/morgan-stanley-global-private-equity-completes-pathway-investment/", note: "Thrive was formerly Pathway Vet Alliance; Morgan Stanley private equity funds invested in Pathway. Verify current ownership."}
+  - match: "thrive\\s*pet"
+    parent: Thrive Pet Healthcare
+    sponsor: "Morgan Stanley Capital Partners and TSG Consumer Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Thrive Pet Healthcare, formerly Pathway Vet Alliance, is backed by Morgan Stanley's private equity funds and TSG Consumer Partners. The ownership split is not public."
+      sources:
+        - {title: "Morgan Stanley Investment Management: Pathway", url: "https://www.morganstanley.com/im/en-gb/intermediary-investor/companies/pathway.html"}
+        - {title: "Preqin profile", url: "https://www.preqin.com/data/profile/asset/thrive-pet-healthcare/205606"}
   - {match: "mission\\s*veterinary", parent: Mission Veterinary Partners}
-  - {match: "pathway\\s*vet", parent: Thrive Pet Healthcare, sponsor: Morgan Stanley Capital Partners, reviewed: false, source: "https://www.privateequitywire.co.uk/morgan-stanley-global-private-equity-completes-pathway-investment/", note: "Pathway Vet Alliance is now Thrive Pet Healthcare."}
-  - {match: "southern\\s*veterinary\\s*partners|\\bSVP\\s+(?:California|Texas|Florida|[A-Z][a-z]+,?\\s+P\\.?C\\b)|svp\\.vet", parent: Southern Veterinary Partners, suspected_pe: true, note: "Flagged by the project owner as private equity-backed (SVP California, P.C.); sponsor not yet recorded."}
+  - match: "pathway\\s*vet"
+    parent: Thrive Pet Healthcare
+    sponsor: "Morgan Stanley Capital Partners and TSG Consumer Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Pathway Vet Alliance is now Thrive Pet Healthcare; see that entry."
+      sources:
+        - {title: "Morgan Stanley Investment Management: Pathway", url: "https://www.morganstanley.com/im/en-gb/intermediary-investor/companies/pathway.html"}
+  - match: "southern\\s*veterinary\\s*partners|\\bSVP\\s+(?:California|Texas|Florida|[A-Z][a-z]+,?\\s+P\\.?C\\b)|svp\\.vet"
+    parent: Southern Veterinary Partners
+    sponsor: "Shore Capital Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Shore Capital Partners has backed Southern Veterinary Partners since 2014. It was reported to be merging with Mission Veterinary Partners (Silver Lake) into Mission Pet Health; Shore remains an owner. The project owner also flagged SVP California, P.C. as PE-backed."
+      sources:
+        - {title: "Shore Capital invests in veterinary platform (2014)", url: "https://www.businesswire.com/news/home/20141103005055/en/Shore-Capital-Partners-Announces-Investment-in-Veterinary-Services-Platform"}
+        - {title: "Shore Capital and Silver Lake merger talks (2024)", url: "https://bnnbloomberg.ca/business/company-news/2024/11/01/shore-capital-silver-lake-in-talks-over-86-billion-pet-care-deal"}
   - {match: "ameri\\s*vet\\b", parent: AmeriVet Partners}
   - {match: "heartland\\s*veterinary", parent: Heartland Veterinary Partners}
   - {match: "compassion[- ]first", parent: Compassion-First Pet Hospitals}
@@ -79,6 +201,7 @@ investment_name_patterns:
 # Owner names matching any of these are never flagged by the weak signal (banks, family
 # trusts, landlords and the like look like investment vehicles but are not PE).
 investment_name_exclusions:
+  - "\\bFAMILY\\b"
   - "\\bTRUST\\b|\\bTR$"
   - "\\bBANK\\b|\\bN\\.?A\\.?$|\\bMORGAN\\b|\\bCAPITAL ONE\\b"
   - "\\bREALTY\\b|\\bREAL ESTATE\\b"

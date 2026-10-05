@@ -142,6 +142,8 @@ def run(region: Region | None = None) -> None:
         f = firm_by_slug.get(e)
         if f and f.get("sponsor"):
             ent["sponsor"] = {"name": f["sponsor"], "reviewed": bool(f.get("reviewed"))}
+        if f and f.get("review") and f.get("reviewed"):
+            ent["review"] = f["review"]
         ent["total"] = len(ent["ids"])
     # Parent -> child: an owner entity is a child of a chain when it carries the chain's brand
     # AND at least half of the facilities it appears on are also the chain's (CMS sometimes

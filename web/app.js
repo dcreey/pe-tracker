@@ -381,6 +381,20 @@ function ownersHtml(r) {
 
 const sponsorText = (sp) => (sp.reviewed ? `Backed by ${sp.name}` : `Reportedly backed by ${sp.name} (not yet reviewed)`);
 
+const VERDICTS = {
+  pe: "Reviewed: private equity-backed",
+  minority: "Reviewed: private equity is a minority investor, not the owner",
+  holding: "Reviewed: owned by a holding company, not a private equity fund",
+  not_pe: "Reviewed: not private equity",
+};
+
+// Why a person decided one way or the other, with the sources they used.
+function reviewBlock(rv) {
+  if (!rv) return "";
+  const src = (rv.sources ?? []).map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a></li>`).join("");
+  return `<div class="review review-${esc(rv.verdict)}"><b>${esc(VERDICTS[rv.verdict] ?? "Reviewed")}</b><p>${esc(rv.summary)}</p>${src ? `<ul class="sources">${src}</ul>` : ""}<div class="sub">Reviewed ${esc(rv.date ?? "")}. Based on press releases and public filings, so a later sale may not be reflected.</div></div>`;
+}
+
 async function openOwner(e) {
   await ensureOwners();
   const ent = state.owners[e];
@@ -408,7 +422,7 @@ async function openOwner(e) {
   $("owner-body").innerHTML = `
     <h2>${esc(ent.name)}</h2>
     <div class="kind">${ent.kind === "owner" ? "Owner named in CMS ownership filings" : "Operator / chain"} · ${total} ${total === 1 ? "facility" : "facilities"} in the data</div>
-    ${up}${flagNote}${ent.sponsor ? `<p class="note">${esc(sponsorText(ent.sponsor))}</p>` : ""}${nat}${natNote}${kids}
+    ${up}${reviewBlock(ent.review)}${flagNote}${ent.sponsor && !ent.review ? `<p class="note">${esc(sponsorText(ent.sponsor))}</p>` : ""}${nat}${natNote}${kids}
     <h3>By industry</h3>
     ${inds.map(([i, n]) => `<div class="ind-row"><span>${esc(industryLabel(i))}</span><b>${n}</b><span class="track"><i style="width:${(n / total) * 100}%;background:${color(i)}"></i></span></div>`).join("")}
     <h3>By ownership status</h3>${stat}
@@ -424,7 +438,7 @@ async function openOwner(e) {
 
 // Plain-language status definitions for the "About this data" dialog (the labels and colors come from the data).
 const STATUS_DEFS = {
-  pe: "A person has reviewed the evidence and confirmed a private-equity sponsor. (None yet.)",
+  pe: "A person has reviewed the evidence and confirmed a private-equity sponsor. Open the owner to see the reasoning and sources.",
   possible_pe: "Evidence points to private equity but has not been reviewed: a known or reported sponsor from our research list, or an owner that tells CMS it is a private equity company.",
   possible_parent: "A lead that the practice belongs to a chain or has an outside owner: it shares a website, registry parent or signer with locations spread over several cities, its own legal pages name another company, or the national provider registry shows an out-of-state office. Check the evidence line.",
   local_group: "A small local group: several locations that share a website, registry parent or signer but all sit in one city or within about 10 miles of each other, with no sign of an outside owner. Typical of a dentist or vet with a few nearby offices.",
