@@ -8,6 +8,48 @@
 # `suspected_pe: true` (believed PE-backed, sponsor not yet identified), which gives "possible_pe". Matching runs over a place's name, brand, CMS chain /
 # owner names, and (dentists, vets) text signals and outbound-link domains scraped from its website.
 firms:
+  - match: "smile\\s*doctors|smiledoctors|myorthos"
+    parent: "Smile Doctors"
+    sponsor: "Thomas H. Lee Partners and Linden Capital Partners"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Smile Doctors, an orthodontics-focused support organization with about 295 locations, is owned by the private equity firms Thomas H. Lee Partners and Linden Capital Partners as equal investors (announced January 2022 at a $2.4 billion valuation); affiliated orthodontists keep a significant stake. myOrthos, an orthodontist-only support organization backed by SV Health Investors, was acquired by Smile Doctors, so myOrthos practices roll up here."
+      sources:
+        - {title: "Axios: THL buys into Smile Doctors at $2.4 billion valuation", url: "https://www.axios.com/2021/12/23/thl-investment-kicks-off-smile-doctors-deal"}
+        - {title: "McGuireWoods deal tracker: Thomas H. Lee invests in Smile Doctors (2022)", url: "https://blogs.mcguirewoods.com/2022/01/05/healthcare-life-sciences-private-equity-deal-tracker-thomas-h-lee-invests-in-smile-doctors/"}
+  - match: "cordental|apple\\s*white\\s*dental|applewhite"
+    parent: "Cordental Group (AppleWhite Dental)"
+    sponsor: "NMS Capital"
+    reviewed: true
+    review:
+      verdict: pe
+      date: "2026-10-05"
+      summary: "Cordental Group is a Cincinnati-based dental support organization formed in 2017 by NMS Capital (New MainStream Capital), which committed $25 million of equity. In June 2019 Cordental bought AppleWhite Dental, a 35-office group in Iowa, Wisconsin, Illinois and Minnesota, from Tonka Bay Equity Partners, another private equity firm."
+      sources:
+        - {title: "PE Hub: NMS Capital-backed Cordental Group", url: "https://pehub.com/nms-capital-backed-cordental-group-snaps-up-signature-dental-experience"}
+        - {title: "PrivSource: CORDENTAL Group (NMS) acquires AppleWhite Dental from Tonka Bay", url: "https://www.privsource.com/acquisitions/deal/4dSlng"}
+  - match: "hudec\\s*dental"
+    parent: "Hudec Dental"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "A family-owned dental group founded in 1977 by John Hudec, DDS, with about 11 offices around Cleveland and its own dental laboratory. Trade profiles describe it as a private, family-owned and independent group, and we found no private equity involvement."
+      sources:
+        - {title: "Craft: Hudec Dental company profile", url: "https://craft.co/hudec-dental"}
+        - {title: "Dr. Bicuspid: Ohio dental firm acquires some Allcare assets", url: "https://www.drbicuspid.com/dental-business/dental-education/article/15361712/ohio-dental-firm-acquires-some-allcare-assets"}
+  - match: "premier\\s*dental\\s*(?:of|ohio)|alexandrunas"
+    parent: "Premier Dental of Ohio"
+    reviewed: true
+    review:
+      verdict: not_pe
+      date: "2026-10-05"
+      summary: "A group of Premier Dental offices in central Ohio (Granville, Circleville, Ashville and others) run by Dr. Mark Alexandrunas, who is the practice owner and chief executive of Premier Dental of Ohio. The NPI registry lists his dental corporations as the parent of the offices. We found no outside investor."
+      sources:
+        - {title: "Birdeye: Dr. Mark Alexandrunas, DMD", url: "https://reviews.birdeye.com/dr-mark-alexandrunas-dmd-165528487199655"}
+        - {title: "Prospeo: Premier Dental of Ohio company profile", url: "https://prospeo.io/c/premier-dental-of-ohio-email-format"}
   - match: "vip\\s*petcare|vet\\s*iq|petvet\\s*vaccination"
     parent: "VIP Petcare (PetIQ / VetIQ Petcare)"
     reviewed: true
@@ -404,14 +446,14 @@ firms:
   - {match: "smile\\s*doctors", parent: Smile Doctors}
   - {match: "dental\\s*365", parent: Dental365}
   # --- Added from research (sources are secondary reporting; verify before marking reviewed) ---
-  - match: "great\\s*lakes\\s*dental\\s*partners|chicagoland\\s*smile"
+  - match: "great\\s*lakes\\s*dental\\s*partners|chicagoland\\s*smile|advanced\\s*family\\s*dental"
     parent: "Great Lakes Dental Partners"
     sponsor: "Shore Capital Partners"
     reviewed: true
     review:
       verdict: pe
       date: "2026-10-05"
-      summary: "Shore Capital Partners recapitalized Chicagoland Smile Group and formed Great Lakes Dental Partners, a Chicago-based dental support organization, to provide administrative services. A Shore partner sits on its board as a director. Founder and president Dr. Roshan Parikh remains involved."
+      summary: "Shore Capital Partners recapitalized Chicagoland Smile Group and formed Great Lakes Dental Partners, a Chicago-based dental support organization, to provide administrative services. Chicagoland Smile Group also bought Advanced Family Dental and Orthodontics of Crest Hill in June 2018, so those offices roll up here. A Shore partner sits on its board as a director. Founder and president Dr. Roshan Parikh remains involved."
       sources:
         - {title: "Becker's Dental: Great Lakes Dental Partners' Midwest presence grows", url: "https://www.beckersdental.com/dso-dpms/great-lakes-dental-partners-midwest-presence-grows-with-latest-affiliation/"}
         - {title: "Private equity directory listing", url: "https://privateequityinfo.com/directory/private-equity-portfolio-company/great-lakes-dental-partners"}
@@ -442,13 +484,13 @@ firms:
       sources:
         - {title: "Leonard Green: MedVet financing (2024)", url: "https://www.leonardgreen.com/medvet-receives-financing-to-support-continued-growth-in-specialty-healthcare-for-pets"}
         - {title: "Goldman Sachs Merchant Banking recapitalizes MedVet (2019)", url: "https://www.privsource.com/acquisitions/deal/VnS5gk"}
-  - match: "refresh\\s*dental|gorefreshdental|north\\s*american\\s*dental\\s*group"
+  - match: "refresh\\s*dental|gorefreshdental|north\\s*american\\s*dental\\s*group|precision\\s*orthodontics|psgdental|precision-smiles"
     parent: North American Dental Group (Refresh Dental)
     reviewed: true
     review:
       verdict: holding
       date: "2026-10-05"
-      summary: "North American Dental Group (formerly Refresh Dental Holdings) is the parent company of the Refresh Dental practices. ABRY Partners (with Riverside) sold it to Jacobs Holding AG in 2019. Jacobs Holding is a family-owned investment holding company, not a private equity fund, so we do not label it PE-backed. It was PE-backed before 2019."
+      summary: "North American Dental Group (formerly Refresh Dental Holdings) is the parent company of the Refresh Dental practices. ABRY Partners (with Riverside) sold it to Jacobs Holding AG in 2019. Jacobs Holding is a family-owned investment holding company, not a private equity fund, so we do not label it PE-backed. It was PE-backed before 2019. Precision Orthodontics offices in Ohio describe themselves as part of the NADG team, so they roll up here (one job posting; ownership of that brand is otherwise unconfirmed)."
       sources:
         - {title: "Levin Associates: ABRY and Riverside sell the dental service organization (2019)", url: "https://healthcare.levinassociates.com/2019/08/26/abry-partners-and-the-riverside-company-sell-dental-service-organization/"}
         - {title: "FTC filing: ABRY acquires Refresh Dental Holdings", url: "https://www.ftc.gov/es/legal-library/search?page=621"}
