@@ -20,9 +20,12 @@ industries:
     source: {title: "ADA Health Policy Institute, U.S. dentist workforce (2025)", url: "https://www.ada.org/-/media/project/ada-organization/ada/ada-org/files/resources/research/hpi/US_dentist_workforce_2025.pdf"}
     quality: primary
     extra: >-
-      A 2024 Health Affairs paper (ADA Health Policy Institute) found the share of dentists and dental practices affiliated with
-      private equity nearly doubled between 2015 and 2021.
-    extra_source: {title: "Health Affairs: Percentage of dentists and dental practices affiliated with private equity nearly doubled, 2015–21", url: "https://www.healthaffairs.org/doi/10.1377/hlthaff.2023.00574"}
+      A 2024 Health Affairs paper (Nasseh, LoSasso and Vujicic, ADA Health Policy Institute) found the share of dentists affiliated
+      with private equity rose from 6.6% in 2015 to 12.8% in 2021. The authors note PE firms need not publicize dental
+      acquisitions, so counts may be low.
+    extra_links:
+      - {title: "Health Affairs abstract (archived copy, Internet Archive)", url: "https://web.archive.org/web/20250722164348/https://www.healthaffairs.org/doi/10.1377/hlthaff.2023.00574"}
+      - {title: "Publisher page (doi 10.1377/hlthaff.2023.00574)", url: "https://www.healthaffairs.org/doi/10.1377/hlthaff.2023.00574"}
     caveat: "The research counts dentists and includes any outside management, so it will be higher than our count of offices we could tie to an owner."
   veterinarian:
     noun: "veterinary clinics"
@@ -37,10 +40,10 @@ industries:
     year: 2023
     national_text: "about 25–30%"
     national: 27.5
-    source: {title: "AAHA: Corporate consolidation and the rise of private equity", url: "https://www.aaha.org/trends-magazine/publications/corporate-consolidation-and-the-rise-of-private-equity/"}
+    source: {title: "CARE for Pets: corporate consolidator ownership of veterinary practices", url: "https://www.pets.care/corporate-consolidator-ownership-of-veterinary-practices/"}
     quality: secondary
     extra: "Industry estimates (Brakke Consulting for 2021; CARE for Pets for 2023) put specialty and emergency practices near 75%."
-    caveat: "These are consultant and trade-group estimates, not peer-reviewed. No agency tracks veterinary ownership."
+    caveat: "These are an advocacy group's and a consultancy's estimates (CARE for Pets 2023: about 30%; Brakke Consulting 2021 as reported: about 25%), not peer-reviewed. No agency tracks veterinary ownership."
   nursing_home:
     noun: "nursing homes"
     term: "nursing home chain"
@@ -78,14 +81,14 @@ industries:
       Home health agencies provide nursing and therapy at home. Many belong to national companies, and private equity
       firms have bought and combined hundreds of local agencies, often keeping each agency's name.
     compare: pe
-    measure: "home health agencies backed by private equity"
+    measure: "home health agencies backed by private equity (about 492 of 8,591 Medicare-registered locations)"
     year: 2023
     national: 5.7
-    source: {title: "Review of private equity expansion in U.S. healthcare (Health Policy, 2025)", url: "https://www.sciencedirect.com/science/article/pii/S0168851025000223"}
-    quality: secondary
+    source: {title: "American Antitrust Institute and Americans for Financial Reform Education Fund, The Growth of Private Equity Ownership in the Home Healthcare Market (June 2023)", url: "https://economicsecurityproject.org/wp-content/uploads/AFFR_AAI_PE-Home-Health_Complete_6.6.23-1.pdf"}
+    quality: primary
     extra: "A JAMA Health Forum study (2025) identified 749 home health agencies acquired by private equity firms from 2006 to 2024."
     extra_source: {title: "JAMA Health Forum: Private equity acquisitions of home health agencies", url: "https://jamanetwork.com/journals/jama-health-forum/fullarticle/2841234"}
-    caveat: "The 5.7% figure is cited second-hand in a review whose source we could not open."
+    caveat: "From two advocacy groups, using CMS records and company websites; private equity links the report could not find are not counted."
   dialysis:
     noun: "dialysis centers"
     term: "large dialysis organization"
@@ -97,6 +100,6 @@ industries:
     measure: "dialysis facilities owned by DaVita or Fresenius"
     year: 2019
     national: 77.1
-    source: {title: "JAMA Health Forum study on dialysis ownership, reported by Managed Healthcare Executive", url: "https://www.managedhealthcareexecutive.com/view/dialysis-industry-is-now-the-most-concentrated-in-healthcare-study-finds-with-prices-far-higher-in-monopoly-areas"}
-    quality: secondary
-    caveat: "We read this through news coverage of the study, not the paper. Independent clinics fell from about 20% to 11% of facilities from 2005 to 2019."
+    source: {title: "Xia et al., JAMA Health Forum (2025): financial ties, market structure, prices and medical director pay in dialysis", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC12177639/"}
+    quality: primary
+    caveat: "Share of facility counts (not patients or revenue), rising from 59.1% in 2005. Independent facilities fell from 20.4% to 10.6%."

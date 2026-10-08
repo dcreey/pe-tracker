@@ -280,7 +280,7 @@ function renderBenchmark(detail, counts) {
     <p>${researchSentence(r, industry)}</p>
     <p>In our data for ${esc(stateNames)}, <b>${pct1(ours)}%</b> of ${all.total.toLocaleString()} ${esc(label)} are ${what}${key === "chain" && all.leads ? `, and another ${pct1((all.leads / all.total) * 100)}% are leads we haven't resolved` : ""}. We can only see owners that appear in public records or on a practice's own pages, so ours is a floor.</p>
     ${local}
-    <details><summary>What is a ${esc(r.term)}?</summary><p>${esc(r.explainer)}</p><p class="note">${esc(r.caveat)}</p>${r.extra ? `<p>${esc(r.extra)}${r.extra_source ? ` <a href="${esc(r.extra_source.url)}" target="_blank" rel="noopener">Source</a>` : ""}</p>` : ""}</details>`;
+    <details><summary>What is a ${esc(r.term)}?</summary><p>${esc(r.explainer)}</p><p class="note">${esc(r.caveat)}</p>${r.extra ? `<p>${esc(r.extra)}${(r.extra_links ?? (r.extra_source ? [r.extra_source] : [])).map((l) => ` <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join("")}</p>` : ""}</details>`;
 }
 
 function renderSummary(detail, counts, shown, base, hidden, areas) {
@@ -555,7 +555,7 @@ function initAbout() {
     <div class="research-item"><h4>${esc(m.industries.find((i) => i.id === id)?.label ?? id)}: what is a ${esc(r.term)}?</h4>
     <p>${esc(r.explainer)}</p>
     <p>${researchSentence(r, id, false)}${r.states ? ` By state: ${Object.entries(r.states).map(([s, v]) => `${esc(m.regions.find((x) => x.state === s)?.name ?? s)} ${v}%`).join(", ")}.` : ""}</p>
-    ${r.extra ? `<p>${esc(r.extra)}${r.extra_source ? ` <a href="${esc(r.extra_source.url)}" target="_blank" rel="noopener">Source</a>` : ""}</p>` : ""}
+    ${r.extra ? `<p>${esc(r.extra)}${(r.extra_links ?? (r.extra_source ? [r.extra_source] : [])).map((l) => ` <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join("")}</p>` : ""}
     <p class="note">${esc(r.caveat)}</p></div>`).join("");
   const removed = Object.values(m.excluded ?? {}).reduce((a, b) => a + b, 0);
   $("about-fresh-note").textContent = `This build is dated ${m.built} and covers ${m.regions.map((r) => r.name).join(" and ")}. ${removed ? `${fmt(removed)} listings were removed as not being clinics. ` : ""}`
