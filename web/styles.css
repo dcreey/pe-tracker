@@ -103,7 +103,11 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .ind-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 12px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
 .own-meta { display: block; font-size: 12px; color: var(--muted); }
 .card h3 { margin: 16px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-@media (max-width: 800px) { .owner-panel { top: auto; height: 60%; width: 100%; border-left: 0; border-top: 1px solid var(--line); } }
+/* On a phone the owner panel is a popup over the page (with a dimmed backdrop), like the place card, not a strip over the map. */
+@media (max-width: 800px) {
+  .owner-panel { position: fixed; inset: 12px; top: 12px; right: 12px; bottom: 12px; width: auto; max-height: calc(100dvh - 24px); height: auto; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.5); z-index: 100; overscroll-behavior: contain; }
+  .owner-panel .close { top: 10px; right: 12px; font-size: 28px; padding: 4px 8px; }
+}
 
 .mini { display: inline-flex; width: 38px; height: 6px; margin-left: 6px; vertical-align: middle; border-radius: 3px; overflow: hidden; background: var(--line); }
 .mini i { display: block; height: 100%; }

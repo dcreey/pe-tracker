@@ -69,6 +69,13 @@ async function main() {
   $("card").addEventListener("close", () => { state.selected = null; state.selectedZ3 = ""; writeHash(); });
   initAbout();
   $("owner-close").addEventListener("click", () => { $("owner").hidden = true; state.owner = null; writeHash(); });
+  // On a phone the owner panel is a popup: a tap on the dimmed page behind it closes it (and does nothing else).
+  document.addEventListener("click", (e) => {
+    if ($("owner").hidden || !matchMedia("(max-width: 800px)").matches) return;
+    if ($("owner").contains(e.target) || e.target.closest(".owner-link, dialog")) return;
+    e.stopPropagation(); e.preventDefault();
+    $("owner-close").click();
+  }, true);
 }
 
 // The map opens on one industry. Nursing homes have the strongest ownership data, so they come first.
