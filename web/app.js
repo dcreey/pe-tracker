@@ -237,18 +237,20 @@ function statewideCounts(industry) {
   return c;
 }
 
-function researchValue(r) {
+function researchSentence(r, industry, useStates = true) {
   const sel = [...state.states];
-  if (r.states && sel.length && sel.every((s) => r.states[s] != null)) {
-    const name = (s) => state.meta.regions.find((x) => x.state === s)?.name ?? s;
-    return sel.length === 1 ? `${r.states[sel[0]]}% in ${name(sel[0])}` : sel.map((s) => `${r.states[s]}% in ${name(s)}`).join(", ");
+  const name = (s) => state.meta.regions.find((x) => x.state === s)?.name ?? s;
+  const nat = r.national_text ?? `${r.national}%`;
+  const link = `<a href="${esc(r.source.url)}" target="_blank" rel="noopener">${esc(r.source.title)}</a>${r.quality === "secondary" ? " (reported second-hand)" : ""}`;
+  let lead;
+  if (useStates && r.states && sel.length && sel.every((s) => r.states[s] != null)) {
+    lead = sel.length === 1
+      ? `Researchers estimate <b>${r.states[sel[0]]}%</b> of ${esc(r.measure)} in ${esc(name(sel[0]))} (${esc(String(r.year))}; ${esc(nat)} nationally).`
+      : `Researchers estimate <b>${esc(nat)}</b> of ${esc(r.measure)} nationally (${esc(String(r.year))}); by state: ${sel.map((s) => `${esc(name(s))} ${r.states[s]}%`).join(", ")}.`;
+  } else {
+    lead = `Researchers estimate <b>${esc(nat)}</b> of ${esc(r.measure)} (${esc(String(r.year))}).`;
   }
-  return r.national_text ?? `${r.national}%`;
-}
-
-function researchSentence(r, industry) {
-  return `Researchers estimate <b>${esc(researchValue(r))}</b> of ${esc(r.measure)} (${esc(String(r.year))}, nationally ${esc(r.national_text ?? r.national + "%")}). `
-    + `<a href="${esc(r.source.url)}" target="_blank" rel="noopener">${esc(r.source.title)}</a>${r.quality === "secondary" ? " (reported second-hand)" : ""}.`;
+  return `${lead} ${link}.`;
 }
 
 function renderBenchmark(detail, counts) {
@@ -261,7 +263,7 @@ function renderBenchmark(detail, counts) {
   const key = r.compare === "pe" ? "pe" : "chain";
   const ours = (all[key] / all.total) * 100;
   const what = key === "pe" ? "PE-backed or suspected PE" : "tied to a chain, PE firm or outside owner";
-  const label = industryLabel(industry).toLowerCase();
+  const label = r.noun ?? industryLabel(industry).toLowerCase();
   const stateNames = state.meta.regions.filter((x) => state.states.has(x.state)).map((x) => x.name).join(" and ");
   let local = "";
   if (detail) {
@@ -552,7 +554,7 @@ function initAbout() {
   $("about-research-list").innerHTML = Object.entries(m.research ?? {}).map(([id, r]) => `
     <div class="research-item"><h4>${esc(m.industries.find((i) => i.id === id)?.label ?? id)}: what is a ${esc(r.term)}?</h4>
     <p>${esc(r.explainer)}</p>
-    <p>${researchSentence({ ...r, states: null }, id)}${r.states ? ` ADA state figures: ${Object.entries(r.states).map(([s, v]) => `${esc(m.regions.find((x) => x.state === s)?.name ?? s)} ${v}%`).join(", ")}.` : ""}</p>
+    <p>${researchSentence(r, id, false)}${r.states ? ` By state: ${Object.entries(r.states).map(([s, v]) => `${esc(m.regions.find((x) => x.state === s)?.name ?? s)} ${v}%`).join(", ")}.` : ""}</p>
     ${r.extra ? `<p>${esc(r.extra)}${r.extra_source ? ` <a href="${esc(r.extra_source.url)}" target="_blank" rel="noopener">Source</a>` : ""}</p>` : ""}
     <p class="note">${esc(r.caveat)}</p></div>`).join("");
   const removed = Object.values(m.excluded ?? {}).reduce((a, b) => a + b, 0);
