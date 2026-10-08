@@ -153,3 +153,7 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .dot.ring{background:transparent;border:2.5px solid #f59e0b;box-sizing:border-box}
 .needs-review{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid #f59e0b;border-radius:999px;color:#b45309;font-size:11px;font-weight:600}
 .status.review{margin-top:6px;padding-top:8px;border-top:1px solid var(--line,#e2e8f0)}
+
+.benchmark{margin:10px 0;padding:10px 12px;border-left:3px solid var(--accent,#2563eb);background:rgba(100,116,139,.1);border-radius:4px;font-size:13px;line-height:1.45}
+.benchmark p{margin:0 0 6px}.benchmark details summary{cursor:pointer;color:var(--accent,#2563eb)}.benchmark .note{color:var(--muted,#64748b)}
+.research-item{margin:0 0 14px}.research-item h4{margin:8px 0 4px}

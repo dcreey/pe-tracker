@@ -212,9 +212,73 @@ function update() {
   }
   renderStatuses(counts);
   renderSummary(detail, counts, shown, base, hidden, areas);
+  renderBenchmark(detail, counts);
   renderList(detail, shown);
   updateMap(detail, shown, areas);
   writeHash();
+}
+
+// --- Research benchmark: what published studies say, next to what we found ---
+const PE_SET = new Set(["pe", "possible_pe"]);
+const pct1 = (x) => (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10);
+
+// Open places for one industry in the selected states, from the overview counts (not limited to the map view).
+function statewideCounts(industry) {
+  const c = { total: 0, pe: 0, chain: 0, leads: 0 };
+  for (const o of Object.values(state.overview ?? {})) {
+    for (const [ind, status, closed, st, n] of o.n) {
+      if (ind !== industry || closed || !state.states.has(st)) continue;
+      c.total += n;
+      if (PE_SET.has(status)) c.pe += n;
+      if (CHAIN.has(status) && status !== "possible_parent") c.chain += n;
+      if (status === "possible_parent") c.leads += n;
+    }
+  }
+  return c;
+}
+
+function researchValue(r) {
+  const sel = [...state.states];
+  if (r.states && sel.length && sel.every((s) => r.states[s] != null)) {
+    const name = (s) => state.meta.regions.find((x) => x.state === s)?.name ?? s;
+    return sel.length === 1 ? `${r.states[sel[0]]}% in ${name(sel[0])}` : sel.map((s) => `${r.states[s]}% in ${name(s)}`).join(", ");
+  }
+  return r.national_text ?? `${r.national}%`;
+}
+
+function researchSentence(r, industry) {
+  return `Researchers estimate <b>${esc(researchValue(r))}</b> of ${esc(r.measure)} (${esc(String(r.year))}, nationally ${esc(r.national_text ?? r.national + "%")}). `
+    + `<a href="${esc(r.source.url)}" target="_blank" rel="noopener">${esc(r.source.title)}</a>${r.quality === "secondary" ? " (reported second-hand)" : ""}.`;
+}
+
+function renderBenchmark(detail, counts) {
+  const el = $("benchmark");
+  const industry = state.industries.size === 1 ? [...state.industries][0] : null;
+  const r = industry && state.meta.research?.[industry];
+  if (!r) { el.hidden = true; el.innerHTML = ""; return; }
+  const all = statewideCounts(industry);
+  if (!all.total) { el.hidden = true; return; }
+  const key = r.compare === "pe" ? "pe" : "chain";
+  const ours = (all[key] / all.total) * 100;
+  const what = key === "pe" ? "PE-backed or suspected PE" : "tied to a chain, PE firm or outside owner";
+  const label = industryLabel(industry).toLowerCase();
+  const stateNames = state.meta.regions.filter((x) => state.states.has(x.state)).map((x) => x.name).join(" and ");
+  let local = "";
+  if (detail) {
+    const n = Object.values(counts).reduce((a, b) => a + b, 0);
+    const mine = (key === "pe" ? [...PE_SET] : [...CHAIN].filter((s) => s !== "possible_parent")).reduce((a, s) => a + (counts[s] ?? 0), 0);
+    if (n >= 20) {
+      const here = (mine / n) * 100;
+      const rel = Math.abs(here - ours) < 1 ? "about the same as" : here > ours ? "above" : "below";
+      local = `<p>In this view, <b>${pct1(here)}%</b> of ${n.toLocaleString()} ${esc(label)} are ${what}, <b>${rel}</b> the ${pct1(ours)}% across ${esc(stateNames)}.</p>`;
+    }
+  }
+  el.hidden = false;
+  el.innerHTML = `
+    <p>${researchSentence(r, industry)}</p>
+    <p>In our data for ${esc(stateNames)}, <b>${pct1(ours)}%</b> of ${all.total.toLocaleString()} ${esc(label)} are ${what}${key === "chain" && all.leads ? `, and another ${pct1((all.leads / all.total) * 100)}% are leads we haven't resolved` : ""}. We can only see owners that appear in public records or on a practice's own pages, so ours is a floor.</p>
+    ${local}
+    <details><summary>What is a ${esc(r.term)}?</summary><p>${esc(r.explainer)}</p><p class="note">${esc(r.caveat)}</p>${r.extra ? `<p>${esc(r.extra)}${r.extra_source ? ` <a href="${esc(r.extra_source.url)}" target="_blank" rel="noopener">Source</a>` : ""}</p>` : ""}</details>`;
 }
 
 function renderSummary(detail, counts, shown, base, hidden, areas) {
@@ -485,6 +549,12 @@ function initAbout() {
     m.industries.filter((i) => i.status !== "active").map((i) => `<tr><td>${esc(i.label)}</td><td>—</td><td colspan="2">Planned: ${esc(i.source)}</td></tr>`).join("");
   $("about-statuses").querySelector("tbody").innerHTML = m.statuses.map((s) => `
     <tr><td><i class="dot" style="background:${STATUS_COLORS[s.id]}"></i>${esc(s.label)}</td><td>${esc(STATUS_DEFS[s.id] ?? "")}</td></tr>`).join("");
+  $("about-research-list").innerHTML = Object.entries(m.research ?? {}).map(([id, r]) => `
+    <div class="research-item"><h4>${esc(m.industries.find((i) => i.id === id)?.label ?? id)}: what is a ${esc(r.term)}?</h4>
+    <p>${esc(r.explainer)}</p>
+    <p>${researchSentence({ ...r, states: null }, id)}${r.states ? ` ADA state figures: ${Object.entries(r.states).map(([s, v]) => `${esc(m.regions.find((x) => x.state === s)?.name ?? s)} ${v}%`).join(", ")}.` : ""}</p>
+    ${r.extra ? `<p>${esc(r.extra)}${r.extra_source ? ` <a href="${esc(r.extra_source.url)}" target="_blank" rel="noopener">Source</a>` : ""}</p>` : ""}
+    <p class="note">${esc(r.caveat)}</p></div>`).join("");
   const removed = Object.values(m.excluded ?? {}).reduce((a, b) => a + b, 0);
   $("about-fresh-note").textContent = `This build is dated ${m.built} and covers ${m.regions.map((r) => r.name).join(" and ")}. ${removed ? `${fmt(removed)} listings were removed as not being clinics. ` : ""}`
     + `${m.unplaced} facilit${m.unplaced === 1 ? "y" : "ies"} could not be placed on the map. The data is rebuilt by hand from the sources above, not live.`;

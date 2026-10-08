@@ -241,7 +241,9 @@ def run(region: Region | None = None) -> None:
             entry["counts"] = {s: counts.get((key, s), 0) for s in STATUSES}
             entry["total"] = sum(entry["counts"].values())
         inds.append(entry)
+    research = yaml.safe_load((paths.CONFIG / "research.yaml").read_text())["industries"]
     meta = {
+        "research": research,
         "regions": [{"id": r.id, "name": r.name, "state": r.state, "view": list(r.view),
                     "bounds": [[min(x["lat"] for x in rows if x["state"] == r.state), min(x["lon"] for x in rows if x["state"] == r.state)],
                                [max(x["lat"] for x in rows if x["state"] == r.state), max(x["lon"] for x in rows if x["state"] == r.state)]]}

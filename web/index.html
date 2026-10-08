@@ -56,6 +56,7 @@
       </div>
       <label class="check-closed"><input type="checkbox" id="show-closed"> Include places that may have closed or moved</label>
       <div id="summary" class="summary" aria-live="polite"></div>
+      <div id="benchmark" class="benchmark" hidden></div>
       <ol id="results" class="results"></ol>
     </section>
 
@@ -81,6 +82,7 @@
         <li><a href="#about-sources">Where the data comes from</a></li>
         <li><a href="#about-collect">How we collect it</a></li>
         <li><a href="#about-decide">How we decide ownership</a></li>
+        <li><a href="#about-research">What researchers say</a></li>
         <li><a href="#about-choices">Choices we made</a></li>
         <li><a href="#about-limits">What it can't tell you</a></li>
         <li><a href="#about-fresh">Freshness and corrections</a></li>
@@ -127,6 +129,10 @@
         <li><b>Local groups are separated from chains.</b> Places that share a website, registry parent or signer are a <i>local group</i> when all their locations sit in one city or within about 10 miles of each other (our stand-in for "same township", since the data has cities but no township boundaries). Wider groups stay "possible chain or outside owner". Known chains and anything linked to private equity are never treated as local. The distance is a setting in <code>config/grouping.yaml</code>.</li>
         <li><b>Parent and child companies:</b> an owner company is shown under a parent only when it shares the parent's brand name and at least half of its facilities are the parent's. The card then reads "owned through".</li>
       </ul>
+
+      <h3 id="about-research">What researchers say, and how to compare it with this map</h3>
+      <p>Published studies estimate how much of each industry is owned by chains, consolidators or private equity. We show those figures next to ours so you can see where this map agrees or differs. They are <b>not directly comparable</b>: researchers use ownership filings, deal databases and industry surveys that we do not have, and they often count <i>dentists</i> or <i>revenue</i> where we count <i>places</i>. Our share is therefore a floor, not an estimate of the true total. Figures are cited with a link to the source; second-hand figures are marked.</p>
+      <div id="about-research-list"></div>
 
       <h3 id="about-choices">Choices we made</h3>
       <div class="callout"><b>Nothing is called "private equity-backed" until a person has reviewed it.</b> Names from our research list or from an owner's own self-description appear as <b>possible PE</b> with the source. An automated name guess never produces a PE label. Reviewed entries show the evidence on the owner panel, including those we concluded are <i>not</i> private equity (for example family-owned or publicly held REIT operators).</div>

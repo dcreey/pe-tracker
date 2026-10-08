@@ -1,0 +1,96 @@
+# What published research says about ownership in each industry, shown beside our own numbers.
+# Cite statistics with a link; never copy a report's text or charts. `compare` says which of our shares is the
+# nearest like-for-like: "pe" = PE-backed + possible PE; "chain" = PE-backed + corporate chain + possible PE.
+# `quality` is shown to readers: "primary" (read in the source), "secondary" (reported by a summary we could not check).
+industries:
+  dentist:
+    term: "DSO"
+    explainer: >-
+      A dental support organization (DSO) is a company that runs the business side of dental practices: billing, hiring,
+      marketing, purchasing, leases and sometimes ownership, so dentists can focus on patients. Some DSOs are owned by
+      private equity firms; others by dentists, family offices or insurers. The ADA counts a dentist as DSO-affiliated if an
+      outside entity manages some or all of those non-clinical functions. A practice in a DSO often keeps its local name,
+      which is why it can look independent.
+    compare: chain
+    measure: "dentists affiliated with a DSO"
+    year: 2024
+    national: 16.1
+    states: {IL: 15, OH: 12}
+    source: {title: "ADA Health Policy Institute, U.S. dentist workforce (2025)", url: "https://www.ada.org/-/media/project/ada-organization/ada/ada-org/files/resources/research/hpi/US_dentist_workforce_2025.pdf"}
+    quality: primary
+    extra: >-
+      A 2024 Health Affairs paper (ADA Health Policy Institute) found the share of dentists and dental practices affiliated with
+      private equity nearly doubled between 2015 and 2021.
+    extra_source: {title: "Health Affairs: Percentage of dentists and dental practices affiliated with private equity nearly doubled, 2015–21", url: "https://www.healthaffairs.org/doi/10.1377/hlthaff.2023.00574"}
+    caveat: "The research counts dentists and includes any outside management, so it will be higher than our count of offices we could tie to an owner."
+  veterinarian:
+    term: "corporate consolidator"
+    explainer: >-
+      A veterinary corporate consolidator is a company, often backed by private equity, that buys many independent animal
+      hospitals and runs them as a network, usually keeping each hospital's local name. Examples include groups that are
+      PE-backed or owned by large holding companies. Specialty and emergency hospitals have been bought up faster than
+      general practices.
+    compare: chain
+    measure: "general veterinary practices owned by corporate consolidators"
+    year: 2023
+    national_text: "about 25–30%"
+    national: 27.5
+    source: {title: "AAHA: Corporate consolidation and the rise of private equity", url: "https://www.aaha.org/trends-magazine/publications/corporate-consolidation-and-the-rise-of-private-equity/"}
+    quality: secondary
+    extra: "Industry estimates (Brakke Consulting for 2021; CARE for Pets for 2023) put specialty and emergency practices near 75%."
+    caveat: "These are consultant and trade-group estimates, not peer-reviewed. No agency tracks veterinary ownership."
+  nursing_home:
+    term: "nursing home chain"
+    explainer: >-
+      Most U.S. nursing homes are run by for-profit companies, and many belong to multi-facility chains. Private equity
+      firms and real estate investment trusts often hold the buildings or the operating companies through layers of LLCs,
+      so the name on the door rarely tells you who owns it. Our owner pages show those layers from federal ownership filings.
+    compare: pe
+    measure: "Medicare-enrolled nursing homes with private equity owners"
+    year: 2022
+    national: 5
+    source: {title: "U.S. Government Accountability Office, GAO-23-106163 (2023)", url: "https://www.gao.gov/products/gao-23-106163"}
+    quality: primary
+    extra: "KFF reported that about 72% of U.S. nursing homes are owned by for-profit organizations (2022 data)."
+    extra_source: {title: "Becker's, citing KFF Health News: 72% of nursing homes are for-profit", url: "https://www.beckershospitalreview.com/post-acute/72-of-nursing-homes-fall-into-this-category"}
+    caveat: "GAO said Medicare's ownership data are incomplete and cannot identify private equity directly, so even this figure is an estimate."
+  hospice:
+    term: "hospice chain"
+    explainer: >-
+      Hospices can be nonprofit, independent for-profit, or part of national chains owned by private equity firms or
+      publicly traded companies. Research has found that agencies acquired by these owners differ in the patients they
+      serve, which is why who owns a hospice matters.
+    compare: pe
+    measure: "hospice agencies owned by private equity firms or publicly traded companies"
+    year: 2019
+    national: 16
+    source: {title: "JAMA Network Open (2023): Hospice care from agencies acquired by private equity firms and publicly traded companies", url: "https://jamanetwork.com/journals/jamanetworkopen/fullarticle/2809843"}
+    quality: primary
+    caveat: "That figure also counts publicly traded companies, which we label as corporate chains, not PE-backed, so it overstates a PE-only comparison."
+  home_health:
+    term: "home health chain"
+    explainer: >-
+      Home health agencies provide nursing and therapy at home. Many belong to national companies, and private equity
+      firms have bought and combined hundreds of local agencies, often keeping each agency's name.
+    compare: pe
+    measure: "home health agencies backed by private equity"
+    year: 2023
+    national: 5.7
+    source: {title: "Review of private equity expansion in U.S. healthcare (Health Policy, 2025)", url: "https://www.sciencedirect.com/science/article/pii/S0168851025000223"}
+    quality: secondary
+    extra: "A JAMA Health Forum study (2025) identified 749 home health agencies acquired by private equity firms from 2006 to 2024."
+    extra_source: {title: "JAMA Health Forum: Private equity acquisitions of home health agencies", url: "https://jamanetwork.com/journals/jama-health-forum/fullarticle/2841234"}
+    caveat: "The 5.7% figure is cited second-hand in a review whose source we could not open."
+  dialysis:
+    term: "large dialysis organization"
+    explainer: >-
+      Two companies, DaVita and Fresenius, run most U.S. dialysis clinics, and a few other chains run most of the rest.
+      These are large corporations, not private equity funds, though several smaller chains have been owned by private
+      equity firms. Industry concentration, not PE ownership, is the main story here.
+    compare: chain
+    measure: "dialysis facilities owned by DaVita or Fresenius"
+    year: 2019
+    national: 77.1
+    source: {title: "JAMA Health Forum study on dialysis ownership, reported by Managed Healthcare Executive", url: "https://www.managedhealthcareexecutive.com/view/dialysis-industry-is-now-the-most-concentrated-in-healthcare-study-finds-with-prices-far-higher-in-monopoly-areas"}
+    quality: secondary
+    caveat: "We read this through news coverage of the study, not the paper. Independent clinics fell from about 20% to 11% of facilities from 2005 to 2019."
