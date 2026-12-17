@@ -21,11 +21,10 @@ It covers running costs, AI, and the one-time cost of finishing the build with A
 | First AI double-check of about 55,000 flagged businesses | | $360 |
 | First AI research of about 3,000 owners and chains | | $450 |
 | AI coding help while building the rest: Claude Pro plan for 3 months | | $60 |
-| Buffer for failed runs and busy months (about 25%) | | $436 |
-| Subtotal | | $2,181 |
-| Margin for error (25% of the subtotal) | | $545 |
-| **Estimated total** | | **$2,726** |
-| **Funding goal, one year (rounded up)** | | **$2,800** |
+| Subtotal | | $1,745 |
+| Margin for error (25%) | | $436 |
+| **Estimated total** | | **$2,181** |
+| **Funding goal, one year (rounded up)** | | **$2,200** |
 
 Most of the money is checking, not hosting. Gathering, storing and serving the data is about $15 a month. The AI double-check and owner research are most of the rest.
 
@@ -108,9 +107,7 @@ The Medical Cost Map costs more to process and serve, because of billions of row
 - **Later months:** newly found owners.
 - Only reviewed entries can label a business private-equity owned (see CLAUDE.md). The AI research speeds up that review; it doesn't replace it.
 
-**Buffer: $436.** About 25% of the running total plus the one-time items, for re-runs and busy months.
-
-**Margin for error: $545.** A further 25% on the subtotal. Only Illinois and Ohio have been run, the website checking hasn't been timed at national scale, and the AI checking hasn't been tried at all.
+**Margin for error: $436.** 25% on the subtotal. It covers the estimate being off (only Illinois and Ohio have been run, the website checking hasn't been timed at national scale, and the AI checking hasn't been tried at all), as well as re-runs and busy months.
 
 The pilot rule is still free tools only (see CLAUDE.md). The AI lines are for after the free method has been checked by hand on the Illinois sample.
 
