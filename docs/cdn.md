@@ -107,7 +107,7 @@ Cloudflare's free plan: $0, whatever the traffic. Google: Cloud Run requests and
 
 Only Cloudflare may use the Cloud Run service. A Cloudflare **Transform Rule** (Rules → Transform Rules → Modify Request Header) adds `X-Origin-Auth: <secret>` to every request for the map hostnames, and nginx answers `403` to anything without it, so the `run.app` address and anyone pointing the domain straight at Google get nothing. `/.well-known/` stays open for Google's certificate checks, and `/_config/` is never served.
 
-- The secret is in `_config/origin-auth.conf` in the site bucket only (gitignored; never commit it). Off: `map $http_x_origin_auth $origin_denied { default 0; }`. On: `map $http_x_origin_auth $origin_denied { default 1; "<secret>" 0; }`.
+- The secret is in `_config/origin-auth.conf` in the site bucket only (gitignored; never commit it). Off: `map $http_x_origin_auth $origin_denied { default 0; }`. On: `map_hash_bucket_size 128;` then `map $http_x_origin_auth $origin_denied { default 1; "<secret>" 0; }` (without the bucket size, a 64-character secret stops nginx from starting).
 - The maintainer's copy is in `~/.config/usefulailab/` (`origin-secret.txt`, `origin-auth-on.conf`).
 - nginx reads it at start, so after changing it: `gcloud run services update web --region us-central1 --update-labels redeploy=$(date +%s)`.
 - To rotate: add the new value as a second `"<new>" 0;` line, restart, change the Cloudflare rule, then remove the old line and restart again.
