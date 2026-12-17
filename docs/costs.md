@@ -1,6 +1,6 @@
 # What it costs to finish and run: all 50 states, one year
 
-An estimate, made December 2026, for running the full site: every state, data refreshed once a month, with modest traffic, served through a CDN. **These figures assume Bunny CDN; the site now uses Cloudflare's free plan ([cdn.md](cdn.md)), so the serving and refill lines are due to be redone.** The industries are the active ones today: nursing homes, dialysis, hospice, home health, dentists and vets. The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
+An estimate, made December 2026, for running the full site: every state, data refreshed once a month, with modest traffic, served through Cloudflare's free plan in front of the Cloud Run service ([cdn.md](cdn.md)). The industries are the active ones today: nursing homes, dialysis, hospice, home health, dentists and vets. The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
 
 It covers running costs, AI, and the one-time cost of finishing the build with AI coding help. **It does not include anyone's time, and this project needs a lot of checking by people** (see the end).
 
@@ -11,22 +11,22 @@ It covers running costs, AI, and the one-time cost of finishing the build with A
 | Monthly update, re-checking every practice website (cloud machine for about 2 days) | $8 | $96 |
 | Storage (site files, working data, saved web pages) | $1 | $12 |
 | Refilling the CDN after each update | $1 | $12 |
-| Serving visitors through the CDN | $3 | $36 |
+| Serving visitors through the CDN (Cloudflare free plan) | $0 | $0 |
 | Low-cost AI sorting new and changed dentist and vet websites | $2 | $24 |
 | AI double-checking new chain and private-equity flags | $35 | $420 |
 | AI researching newly found owners | $20 | $240 |
-| **Running total** | **$70** | **$840** |
+| **Running total** | **$67** | **$804** |
 | First full run: gather and check every practice website | | $15 |
 | First AI sorting of about 100,000 dentist and vet websites | | $20 |
 | First AI double-check of about 55,000 flagged businesses | | $360 |
 | First AI research of about 3,000 owners and chains | | $450 |
 | AI coding help while building the rest: Claude Pro plan for 3 months | | $60 |
-| Subtotal | | $1,745 |
-| Margin for error (25%) | | $436 |
-| **Estimated total** | | **$2,181** |
-| **Funding goal, one year (rounded up)** | | **$2,200** |
+| Subtotal | | $1,709 |
+| Margin for error (25%) | | $427 |
+| **Estimated total** | | **$2,136** |
+| **Funding goal, one year (rounded up)** | | **$2,150** |
 
-Most of the money is checking, not hosting. Gathering, storing and serving the data is about $15 a month. The AI double-check and owner research are most of the rest.
+Most of the money is checking, not hosting. Gathering, storing and serving the data is about $10 a month. The AI double-check and owner research are most of the rest.
 
 ## Building the rest (one time)
 
@@ -88,10 +88,10 @@ The Medical Cost Map costs more to process and serve, because of billions of row
 - Assumed cost: an e2-standard-8 Spot machine for about 2 days (about $0.08 an hour), plus a 100 GB disk while it exists.
 - A standard (non-Spot) machine costs about 3× as much.
 
-**Storage, CDN refill, serving: $5 together.**
+**Storage, CDN refill, serving: $2 together.**
 - **Storage:** about 15 GB in Standard storage.
-- **Refill:** about 0.3 GB of data changes each month, billed by Google at about $0.12/GB. The base map changes only when it is rebuilt.
-- **Serving:** 50,000 visits a month at about 5 MB each, mostly map tiles, is 250 GB at Bunny's $0.01/GB.
+- **Refill:** the cache is purged after each update, so Cloudflare fetches the changed data (about 0.3 GB) and the base map (3–5 GB nationally) from Cloud Run again, billed by Google at about $0.12/GB. Cloud Run's own charges fall inside its free allowance.
+- **Serving:** 50,000 visits a month at about 5 MB each, mostly map tiles, is 250 GB. Cloudflare's free plan doesn't charge for traffic, so more visitors barely change the cost.
 
 **AI sorting: $20 first pass, $2 a month.** A low-cost model reads each practice's saved legal and about pages and sorts it. Assumed Claude Haiku 5.5 ($0.10 per million input tokens, $0.50 per million output) through the Batch API at half price, with about 3,000 tokens in and 200 out per site.
 - **First pass:** 100,000 sites is about $20.
@@ -125,7 +125,8 @@ The pilot rule is still free tools only (see CLAUDE.md). The AI lines are for af
 ## Prices used
 
 - Google Cloud (us-central1): Spot e2-standard-8, balanced persistent disk, Standard storage, internet egress.
-- Bunny CDN: Standard network pricing.
+- Cloudflare: free plan (no charge for traffic; caches files up to 512 MB).
+- Cloud Run: free monthly allowance (2 million requests, 180,000 vCPU-seconds).
 - Anthropic:
   - Claude Haiku 5.5 and Claude Sonnet 5.5 prices, and the Batch API discount (half price).
   - Web search at $10 per 1,000 searches.
