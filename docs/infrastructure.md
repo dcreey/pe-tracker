@@ -28,3 +28,7 @@ cd infra/terraform && ./tf init && ./tf plan -out=tfplan && ./tf apply tfplan
 | Cloud Run `web` | Private nginx serving the site bucket; open with `gcloud run services proxy web --region us-central1 --port 8080` |
 
 Publish with `pipeline push`. Bucket names are mirrored in `config/gcp.yaml`.
+
+## Making the site public
+
+Set `site_public = true` (in a `terraform.tfvars` or with `-var`) and apply. This grants `allUsers` read access on the site bucket only. The public address is https://who-owns-it.usefulailab.org, served through a Bunny CDN pull zone; the full setup is in [cdn.md](cdn.md).
