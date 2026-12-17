@@ -90,8 +90,8 @@ The Medical Cost Map costs more to process and serve, because of billions of row
 
 **Storage, CDN refill, serving: $2 together.**
 - **Storage:** about 15 GB in Standard storage.
-- **Refill:** the cache is purged after each update, so Cloudflare fetches the changed data (about 0.3 GB) and the base map (3–5 GB nationally) from Cloud Run again, billed by Google at about $0.12/GB. Cloud Run's own charges fall inside its free allowance.
-- **Serving:** 50,000 visits a month at about 5 MB each, mostly map tiles, is 250 GB. Cloudflare's free plan doesn't charge for traffic, so more visitors barely change the cost.
+- **Refill:** each update has a new build version (and a base map rebuild has new piece names), so Cloudflare fetches the changed data (about 0.3 GB) and the base map (3–5 GB nationally) from Cloud Run again, billed by Google at about $0.12/GB. Cloud Run's own charges fall inside its free allowance.
+- **Serving:** 50,000 visits a month at about 5 MB each, mostly map tiles, is 250 GB. Cloudflare's free plan doesn't charge for traffic, so more visitors barely change the cost. The page and small index files are re-checked with Cloud Run every 60 seconds: with Cloudflare's Smart Tiered Caching (free) that stays inside Cloud Run's free allowance at any traffic; without it, millions of visits a month could cost about $40–60 a month.
 
 **AI sorting: $20 first pass, $2 a month.** A low-cost model reads each practice's saved legal and about pages and sorts it. Assumed Claude Haiku 5.5 ($0.10 per million input tokens, $0.50 per million output) through the Batch API at half price, with about 3,000 tokens in and 200 out per site.
 - **First pass:** 100,000 sites is about $20.

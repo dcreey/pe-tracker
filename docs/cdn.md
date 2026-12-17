@@ -16,6 +16,7 @@ Much of the setup lives in the Cloudflare dashboard (domain `usefulailab.org`), 
 | Always Use HTTPS, minimum TLS 1.2 | SSL/TLS → Edge Certificates | on, 1.2 | — |
 | HSTS | SSL/TLS → Edge Certificates | 6 months, includeSubDomains, no preload | Browsers refuse plain HTTP on every subdomain for 6 months. Never add an HTTP-only subdomain. |
 | Cache Rule (maps) | Caching → Cache Rules | both map hostnames: eligible for cache, edge TTL from `Cache-Control`, browser TTL from origin | Without it HTML, JSON and fonts aren't cached and every visit hits Cloud Run. |
+| Tiered Cache | Caching → Tiered Cache | Smart Tiered Caching **on** | Without it every Cloudflare location re-checks the page and small index files with Cloud Run every minute, instead of one central location: free at today's traffic, roughly $40–60 a month per map at millions of visits. |
 | Transform Rule "origin secret" | Rules → Transform Rules → request headers | both map hostnames: set `X-Origin-Auth` to the secret | Without it every request gets **403** (see "Origin secret"). |
 | Redirect Rule | Rules → Redirect Rules | `www.usefulailab.org/*` → `https://usefulailab.org/${1}`, 301 | — |
 | Bots | Security settings, "Bot traffic" | Bot Fight Mode off; AI Crawler and Agent policies all **Allow**; Bot Preference Sync off; AI Labyrinth off; Browser Integrity Check off; lowest Security Level; managed ruleset **on** | Visitors on VPNs, headless browsers and AI tools get challenged or blocked. The managed ruleset only blocks attacks. |
@@ -27,7 +28,7 @@ Much of the setup lives in the Cloudflare dashboard (domain `usefulailab.org`), 
 
 **Rules for changes in this repo:**
 
-- **After every `pipeline push`, purge Cloudflare's cache** (Caching → Configuration → Purge Everything). Otherwise visitors see the old data for up to a year.
+- **No purge after `pipeline push`:** visitors get the new version within a minute (see "After each `pipeline push`"). **Purge only after `pipeline basemap --force`** (map fonts and icons keep a year-long CDN lifetime) or after uploading a file outside `push`. Publish `web/` only with `push`: it stamps `index.html` with the scripts' versions, and a hand-uploaded `app.js` stays hidden behind the old stamp.
 - **A new hostname for this site** must be added to both the Cache Rule and the Transform Rule, or it gets 403s.
 - **Every nginx `location`** repeats the security headers and `if ($origin_denied) { return 403; }`: a location's own `add_header` replaces the server's. A new location must copy both.
 - **Scripts:** the Content-Security-Policy allows scripts only from this site, `cdnjs.cloudflare.com/ajax/libs/maplibre-gl/` and `cdn.jsdelivr.net/npm/`. A script from anywhere else fails to load until the policy allows it.
@@ -41,7 +42,7 @@ Much of the setup lives in the Cloudflare dashboard (domain `usefulailab.org`), 
 - **Cloud Run as the origin**, not the bucket: nginx already serves `/` as `index.html`, compresses the JSON and sets every file's caching. The bucket stays private.
 - **HTTP/2 end to end** between Cloud Run and nginx (the `h2c` port): over HTTP/1, Cloud Run refuses any response over 32 MiB, and Cloudflare fetches whole files to cache them.
 - **A Cloud Run domain mapping** (free): Cloud Run picks the service by the requested hostname, and Cloudflare's free plan can't change it (that's Enterprise-only), so who-owns-it.usefulailab.org is mapped to the service.
-- Google bills only when Cloudflare fetches a file it doesn't have yet (Cloud Run requests and internet egress, about $0.12/GB). Most files are cached for a year at the edge.
+- Google bills only when Cloudflare fetches a file it doesn't have yet (Cloud Run requests and internet egress, about $0.12/GB). Content-named files are cached for a year at the edge; the page and small index files are re-checked every 60 seconds, which costs a tiny "not modified" reply when nothing changed.
 
 ## One-time setup
 
@@ -117,22 +118,24 @@ Open who-owns-it.usefulailab.org in a private window, zoom around the map, and c
 
 ## After each `pipeline push`
 
-**Purge the CDN cache. This is required:** the edge keeps everything except content-named files for a year, so without a purge visitors keep seeing the old site.
+Nothing: no purge. Visitors get the new version within a minute.
 
-In Cloudflare: **Caching → Configuration → Custom Purge → Hostname** `who-owns-it.usefulailab.org`. If hostname purge isn't offered on the free plan, use **Purge Everything**: it also empties the other map's cache (refilled from Google as visitors come back; a small cost) and doesn't affect the main site, which isn't proxied. A purge is free.
+**Purge only** after `pipeline basemap --force` (new map fonts and icons) or after uploading a file outside `push`. In Cloudflare: **Caching → Configuration → Custom Purge → Hostname** `who-owns-it.usefulailab.org`. If hostname purge isn't offered on the free plan, use **Purge Everything**: it also empties the other map's cache (refilled from Google as visitors come back; a small cost) and doesn't affect the main site, which isn't proxied. A purge is free.
 
-`push` sets two kinds of caching (`MAX_FILE`, `FOREVER` and `LONG` in `pipeline/storage.py`; `web/_config/nginx.conf` sets the same for the Cloud Run service):
+Caching is set by `web/_config/nginx.conf` (the Cloud Run service ignores the object metadata `push` also sets). A request with `?v=` names one version of a file, so it can be kept forever:
 
 | Files | Cache-Control | Edge | Browser |
 | --- | --- | --- | --- |
 | Content-named: `basemap/tiles/` | `public, max-age=31536000, immutable` | 1 year | 1 year |
-| Everything else: page, app, `data/`, `basemap/usa.json`, map fonts and icons | `public, max-age=300, s-maxage=31536000` | 1 year, until purged | 5 minutes |
+| Any request with `?v=`: `app.js` and `styles.css` (`push` stamps their content hash into `index.html`), and the files in `data/` (the app adds the build version from `data/meta.json`) | `public, max-age=31536000, immutable` | 1 year | 1 year |
+| Map fonts and icons, `basemap/assets/` | `public, max-age=300, s-maxage=31536000` | 1 year, until purged | 5 minutes |
+| Everything else: the page, `data/meta.json`, `basemap/usa.json` | `public, max-age=60, s-maxage=60` | 60 seconds | 60 seconds |
 
-So visitors see a new release at most 5 minutes after the purge. Content-named files never need purging: a new build has new names, and the previous build's base map pieces stay for pages still open on it.
+After 60 seconds Cloudflare asks Cloud Run whether the file changed (with Smart Tiered Caching, one central Cloudflare location asks for all of them) and gets a few-hundred-byte "not modified" reply if it didn't. Content-named files never need purging: a new build has new names, and the previous build's files stay for pages still open on it.
 
 ## Costs
 
-Cloudflare's free plan: $0, whatever the traffic. Google: Cloud Run requests and internet egress only for cache fills (each file once per Cloudflare location until it's purged or replaced), plus storage. See [costs.md](costs.md).
+Cloudflare's free plan: $0, whatever the traffic. Google: Cloud Run requests and internet egress only for cache fills (each content-named file once per Cloudflare location, plus the 60-second re-checks of the page and small index files: under 0.5 million requests a month with Smart Tiered Caching, inside Cloud Run's free allowance), plus storage. See [costs.md](costs.md).
 
 ## Origin secret
 
