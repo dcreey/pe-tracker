@@ -2,64 +2,115 @@
 
 An estimate, made December 2026, for running the full site: every state, data refreshed once a month, with modest traffic, served through the Bunny CDN described in [cdn.md](cdn.md). The industries are the active ones today: nursing homes, dialysis, hospice, home health, dentists and vets. The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
 
-It covers running costs only. **It does not include anyone's time.**
+It covers running costs and AI. **It does not include anyone's time, and this project needs a lot of checking by people** (see the end).
 
 ## Result
 
 | Item | Per month | One year |
 | --- | --- | --- |
-| Monthly update (cloud machine for about 2 days) | $5 | $60 |
+| Monthly update, re-checking every practice website (cloud machine for about 2 days) | $8 | $96 |
 | Storage (site files, working data, saved web pages) | $1 | $12 |
 | Refilling the CDN after each update | $1 | $12 |
 | Serving visitors through the CDN | $3 | $36 |
-| Low-cost AI sorting of new and changed practice websites | $2 | $24 |
-| **Running total** | **$12** | **$144** |
-| First national run: gather and check every practice website once | | $10 |
-| First AI sorting pass for every dentist and vet (about 100,000 websites) | | $20 |
-| Buffer for failed runs and busy months (about 25%) | | $45 |
-| Subtotal | | $219 |
-| Margin for error (25% of the subtotal) | | $55 |
-| **Estimated total** | | **$274** |
-| **Funding goal, one year (rounded up)** | | **$300** |
+| Low-cost AI sorting new and changed dentist and vet websites | $2 | $24 |
+| AI double-checking new chain and private-equity flags | $35 | $420 |
+| AI researching newly found owners | $20 | $240 |
+| AI help writing the code (Claude Pro plan) | $20 | $240 |
+| **Running total** | **$90** | **$1,080** |
+| First full run: gather and check every practice website | | $15 |
+| First AI sorting of about 100,000 dentist and vet websites | | $20 |
+| First AI double-check of about 55,000 flagged businesses | | $360 |
+| First AI research of about 3,000 owners and chains | | $450 |
+| Buffer for failed runs and busy months (about 25%) | | $481 |
+| Subtotal | | $2,406 |
+| Margin for error (25% of the subtotal) | | $602 |
+| **Estimated total** | | **$3,008** |
+| **Funding goal, one year (rounded up)** | | **$3,100** |
+
+Most of the money is checking, not hosting. Gathering, storing and serving the data is about $15 a month. The AI double-check and owner research, plus the AI coding help, are the rest.
+
+## How much data, compared with the Medical Cost Map
+
+Far less data, but much harder to check.
+
+| | Who Owns It? | Medical Cost Map |
+| --- | --- | --- |
+| Now | Illinois and Ohio, about 21,700 businesses | 5 states, about 1.23 billion price rows |
+| All 50 states (scaled by population) | about 300,000 businesses | about 4 billion price rows |
+| Raw downloads per full run | about 100,000 websites plus free federal files | about 2 TB of hospital price files |
+
+Measured in December 2026 in `data/staged/{il,oh}/facilities.parquet`:
+
+| Industry | Illinois + Ohio | Flagged as chain, PE or possible PE |
+| --- | --- | --- |
+| Dentists | 14,468 | 1,173 |
+| Vets | 3,370 | 785 |
+| Nursing homes | 1,588 | 1,091 |
+| Home health | 1,365 | 183 |
+| Dialysis | 650 | 564 |
+| Hospice | 318 | 122 |
+| **Total** | **21,759** | **3,918 (18%)** |
+
+Illinois and Ohio hold about 7.3% of the US population, so the national figures are about 14× these.
+
+The Medical Cost Map costs more to process and serve, because of billions of rows and several GB of files. This project is cheap to process and serve. The hard part is being right about who owns each business: a wrong label on a small dental practice can hurt a real business. That is why the AI checking lines are large and why people still have to review the results.
 
 ## Assumptions and working
 
-**Scale.** The pilot covers Illinois and Ohio, about 7% of the US population. Measured in December 2026: site files 392 MB (370 MB of base map at zoom 13, 22 MB of data), working data 34 MB. Illinois has about 4,200 dentist and vet places, 3,700 of them with websites.
-- Scaled to the whole country: about 110,000 dentist and vet places, 100,000 of them with websites.
-- Site data about 0.3 GB, plus a national base map of 3–5 GB.
-- Working data about 1 GB.
-- Saved web pages several GB (the raw bucket deletes them after 30 days).
+**Scale.** Site files today are 392 MB: 370 MB of base map at zoom 13, and 22 MB of data. Nationally that becomes about 0.3 GB of data plus a 3–5 GB base map, and about 1 GB of working data. Saved web pages run to several GB, and the raw bucket deletes them after 30 days.
+- In Illinois, about 37% of dentist and vet places have a website.
+- Nationally that is about 90,000–100,000 websites.
 
-**Monthly update: $5.** Federal (CMS) data, Overture Maps places and the NPI registry are free to download. Websites are re-checked only when they are new or have changed. Assumed: 2 days on an e2-standard-8 Spot machine, about $0.08 an hour × 48 hours ≈ $4, plus about $1 for a 100 GB disk while it exists.
+**Monthly update: $8.** Federal (CMS) data, Overture Maps places and the NPI registry are free to download. Ownership can change without a website changing, so every site is re-checked each month.
+- The pilot measured about 2.5 minutes per 100 sites with 8 workers. A full pass of 100,000 sites is about 40 hours, plus extra time for JavaScript-heavy sites that need a headless browser.
+- Assumed cost: an e2-standard-8 Spot machine for about 2 days (about $0.08 an hour), plus a 100 GB disk while it exists.
+- A standard (non-Spot) machine costs about 3× as much.
 
-Website checking is the slow part. The pilot measured about 2.5 minutes per 100 sites with 8 workers, so a full pass of 100,000 sites is about 40 hours on one machine. A standard (non-Spot) machine costs about 3× as much.
+**Storage, CDN refill, serving: $5 together.**
+- **Storage:** about 15 GB in Standard storage.
+- **Refill:** about 0.3 GB of data changes each month, billed by Google at about $0.12/GB. The base map changes only when it is rebuilt.
+- **Serving:** 50,000 visits a month at about 5 MB each, mostly map tiles, is 250 GB at Bunny's $0.01/GB.
 
-**Storage: $1.** About 15 GB in Standard storage at $0.020 per GB-month.
+**AI sorting: $20 first pass, $2 a month.** A low-cost model reads each practice's saved legal and about pages and sorts it. Assumed Claude Haiku 5.5 ($0.10 per million input tokens, $0.50 per million output) through the Batch API at half price, with about 3,000 tokens in and 200 out per site.
+- **First pass:** 100,000 sites is about $20.
+- **Later months:** only new or changed sites, assumed 10%.
 
-**Refilling the CDN: $1.** After each update the data files change (about 0.3 GB). The base map changes only when it is rebuilt. Google bills the refill at about $0.12/GB.
+**AI double-check: $360 first pass, $35 a month.** A second opinion from a stronger model on every business flagged as chain, private-equity or possible private-equity: about 18% of businesses, so about 55,000 nationally. It reads the evidence and the source pages and agrees, disagrees, or sends the case to a person.
+- Assumed Claude Sonnet 5.5 ($2 per million input tokens, $10 per million output) through the Batch API at half price.
+- About 5,000 tokens in and 300 out per business: 275 million tokens in (about $275) and 16.5 million out (about $83).
+- **Later months:** new or changed flags, assumed 10%.
 
-**Serving visitors: $3.** "Modest traffic" means 50,000 visits a month. A visit loads about 5 MB, mostly map tiles; the data is small (about 50 KB on first load), so 250 GB a month in total. Bunny charges $0.01/GB in North America.
+**AI owner research: $450 first pass, $20 a month.** Each owner or chain name found (management companies, holding companies, chains) needs to be traced to whoever is behind it, with sources, before it can go into `config/pe_firms.yaml`. Assumed about 3,000 distinct owners nationally.
+- Each owner: a capable model with web search, about 5 searches (web search is $10 per 1,000) and about 40,000 tokens. That's about $0.15 per owner.
+- **Later months:** newly found owners.
+- Only reviewed entries can label a business private-equity owned (see CLAUDE.md). The AI research speeds up that review; it doesn't replace it.
 
-**AI sorting: $2 a month, $20 for the first pass.** Planned for dentists and vets, which have no official ownership list: a low-cost model reads each practice's saved legal and about pages and sorts it. Assumed Claude Haiku 5.5 ($0.10 per million input tokens, $0.50 per million output), run through the Batch API at half price. About 3,000 tokens in and 200 out per site:
-- **Full pass:** 100,000 sites is 300 million tokens in ($30) and 20 million out ($10). At half price, about $20.
-- **Later months:** only new or changed sites, assumed 10%, about $2.
+**AI help writing the code: $20 a month.** Claude wrote all 52 of the code changes so far, on the Claude Pro plan. The plan is shared with the site's other projects, so if more than one project is funded, this line is counted only once.
 
-The pilot rule is still free tools only (see CLAUDE.md). This line is for after the free method has been checked by hand on the Illinois sample.
+**Buffer: $481.** About 25% of the running total plus the one-time items, for re-runs and busy months.
 
-**Buffer: $45.** About 25% of the running total plus the one-time items, for re-runs and busy months.
+**Margin for error: $602.** A further 25% on the subtotal. Only Illinois and Ohio have been run, the website checking hasn't been timed at national scale, and the AI checking hasn't been tried at all.
 
-**Margin for error: $55.** A further 25% on the subtotal, because everything is scaled up from 2 states.
+The pilot rule is still free tools only (see CLAUDE.md). The AI lines are for after the free method has been checked by hand on the Illinois sample.
 
 ## Not included
 
+- **People checking results.** This is the biggest cost, and it isn't in the table.
+  - Review every owner before it goes into `config/pe_firms.yaml`.
+  - Hand-check a sample of each industry in each new state.
+  - Look into every business where the AI double-check disagrees.
+  - Answer corrections from business owners.
+  - At even 2 minutes per flagged business, the first national pass is about 1,800 hours. The AI double-check is meant to cut that to the disagreements, but it still needs people.
+- **More industries.** Doctors' practices, home services and funeral homes are planned. Home services alone could be several hundred thousand businesses, which would multiply the website-checking and AI lines.
 - **The domain (usefulailab.org):** about $11 a year, shared by every project on the site.
-- **People's time:** reviewing owners in `config/pe_firms.yaml` and answering corrections.
-- **More industries:** doctors' practices, home services and funeral homes are planned. Home services alone could be several hundred thousand businesses, which would roughly double or triple the website-checking and AI lines.
 
 ## Prices used
 
 - Google Cloud (us-central1): Spot e2-standard-8, balanced persistent disk, Standard storage, internet egress.
 - Bunny CDN: Standard network pricing.
-- Anthropic: Claude Haiku 5.5 price list and the Batch API discount.
+- Anthropic:
+  - Claude Haiku 5.5 and Claude Sonnet 5.5 prices, and the Batch API discount (half price).
+  - Web search at $10 per 1,000 searches.
+  - Claude Pro plan at $20 a month.
 
-Check all three again before quoting these numbers anywhere. They change.
+Check them again before quoting these numbers anywhere. They change.
