@@ -11,3 +11,6 @@ __pycache__/
 *.tfplan
 .claude/
 .rtk/
+
+# Origin secret for Cloudflare (lives only in the site bucket)
+web/_config/origin-auth.conf
