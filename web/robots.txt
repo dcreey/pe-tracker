@@ -1,0 +1,4 @@
+# Who Owns It? (part of Useful AI Lab). Everyone is welcome to read and index this site,
+# including search engines and AI tools.
+User-agent: *
+Allow: /
