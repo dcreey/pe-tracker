@@ -8,6 +8,7 @@ The other map, medical-costs.usefulailab.org, is set up the same way from the he
 
 - **Cloudflare's free plan** has no charge for traffic. It only caches files up to 512 MB, which is why no published file may be over 128 MiB (`MAX_FILE` in `pipeline/storage.py`) and the base map is published in pieces.
 - **Cloud Run as the origin**, not the bucket: nginx already serves `/` as `index.html`, compresses the JSON and sets every file's caching. The bucket stays private.
+- **HTTP/2 end to end** between Cloud Run and nginx (the `h2c` port): over HTTP/1, Cloud Run refuses any response over 32 MiB, and Cloudflare fetches whole files to cache them.
 - **A Cloud Run domain mapping** (free): Cloud Run picks the service by the requested hostname, and Cloudflare's free plan can't change it (that's Enterprise-only), so who-owns-it.usefulailab.org is mapped to the service.
 - Google bills only when Cloudflare fetches a file it doesn't have yet (Cloud Run requests and internet egress, about $0.12/GB). Most files are cached for a year at the edge.
 

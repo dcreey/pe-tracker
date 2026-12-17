@@ -166,6 +166,7 @@ resource "google_cloud_run_v2_service" "web" {
       # image's default, which serves everything uncompressed and ignores GCS object metadata.
       args = ["-c", "/etc/nginx/custom/nginx.conf"]
       ports {
+        name           = "h2c" # HTTP/2 end to end: no 32 MiB response limit (web/_config/nginx.conf)
         container_port = 80
       }
       resources {
