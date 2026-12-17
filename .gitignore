@@ -9,6 +9,7 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 *.tfplan
+tfplan
 .claude/
 .rtk/
 

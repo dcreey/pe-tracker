@@ -15,7 +15,7 @@ For entities requiring web scraping (Dentists and Vets), the pipeline consists o
 
 ### Phase 1: Targeted Web Scraping
 *   **Target Pages:** Homepage, About Us, Privacy Policy, Terms of Service, and Footer.
-*   **Tooling:** Managed scraping API (e.g., Firecrawl, Apify, Zyte) with headless browser rendering and proxy rotation to bypass basic bot protection (Cloudflare).
+*   **Tooling:** Managed scraping API (e.g., Firecrawl, Apify, Zyte) with headless browser rendering. Respect robots.txt and skip sites that refuse automated access.
 *   **Volume:** ~228,000 sites × 4 pages = ~1,000,000 URLs.
 
 ### Phase 2: LLM Classification & Extraction

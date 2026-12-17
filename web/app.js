@@ -387,6 +387,14 @@ async function openFacility(id, z3, fly) {
 function closeCard() { if ($("card").open) $("card").close(); state.selected = null; state.selectedZ3 = ""; writeHash(); }
 function closeAbout() { if ($("about").open) $("about").close(); state.aboutOpen = false; writeHash(); }
 
+// "Report a mistake" opens the issue form on GitHub, with what we know filled in.
+const REPORT_URL = "https://github.com/dcreey/pe-tracker/issues/new?template=mistake.yml";
+const reportUrl = (r) => REPORT_URL + "&" + new URLSearchParams({
+  title: `Mistake: ${r.name}`,
+  place: [r.name, r.address, r.city, `${r.state || ""} ${r.zip || ""}`.trim()].filter(Boolean).join(", "),
+  page: location.href,
+}).toString();
+
 function openCard(r, fly) {
   if (!r) return;
   const dl = [
@@ -408,7 +416,11 @@ function openCard(r, fly) {
     <h2 id="card-title">${esc(r.name)}</h2>
     <span class="badge" style="background:${STATUS_COLORS[r.status]}">${esc(statusLabel(r.status))}</span>${NEEDS_REVIEW.has(r.status) ? reviewTag : ""}
     <p class="evidence">${esc(r.evidence)}</p>
-    <dl>${dl}</dl>${ownersHtml(r)}`;
+    <dl>${dl}</dl>${ownersHtml(r)}
+    <p class="report"><a href="${esc(REPORT_URL)}" target="_blank" rel="noopener">Report a mistake</a></p>`;
+  // Filled in on click, so the page link includes this card's address in the URL.
+  const report = $("card-body").querySelector(".report a");
+  report.addEventListener("click", () => { report.href = reportUrl(r); });
   $("card-body").querySelectorAll(".owner-link").forEach((b) => b.addEventListener("click", () => { closeCard(); openOwner(b.dataset.e); }));
   state.selected = r.id;
   state.selectedZ3 = r.z3;

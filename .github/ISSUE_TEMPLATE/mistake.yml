@@ -1,0 +1,32 @@
+name: Report a mistake
+description: Something on the map is wrong or missing.
+title: "Mistake: "
+labels: [mistake]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for helping fix the map. Please don't include personal or medical details about yourself or anyone else. Everything here is public.
+  - type: input
+    id: place
+    attributes:
+      label: Business
+      placeholder: Name and address
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's wrong?
+      placeholder: For example: wrong owner, not private-equity owned, closed or moved, not a clinic
+    validations:
+      required: true
+  - type: textarea
+    id: correct
+    attributes:
+      label: What's correct, and how do you know?
+      description: A link to a public source helps us fix it quickly.
+  - type: input
+    id: page
+    attributes:
+      label: Page link
+      description: Filled in for you when you use the link on the map.

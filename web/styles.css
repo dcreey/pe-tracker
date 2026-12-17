@@ -161,3 +161,4 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .benchmark{margin:10px 0;padding:10px 12px;border-left:3px solid var(--accent,#2563eb);background:rgba(100,116,139,.1);border-radius:4px;font-size:13px;line-height:1.45}
 .benchmark p{margin:0 0 6px}.benchmark details summary{cursor:pointer;color:var(--accent,#2563eb)}.benchmark .note{color:var(--muted,#64748b)}
 .research-item{margin:0 0 14px}.research-item h4{margin:8px 0 4px}
+.report { font-size: 13px; margin-top: 12px; }
