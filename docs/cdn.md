@@ -4,6 +4,37 @@ Visitors → Cloudflare (free plan; caches at the edge) → Cloud Run `web` (ngi
 
 The other map, medical-costs.usefulailab.org, is set up the same way from the healthcare-map repo. Steps marked **(once)** are shared by both: do them only the first time.
 
+## Live configuration, and what breaks if it changes
+
+Much of the setup lives in the Cloudflare dashboard (domain `usefulailab.org`), the Porkbun registrar and the site bucket, not in this repo. This is how it is set as of 2026-12-17. Change any of it only on purpose, and update this section.
+
+**Request path:** visitor → Cloudflare (proxied CNAME `who-owns-it` → `ghs.googlehosted.com`) → Cloud Run domain mapping (`custom_domain` in Terraform) → service `web` (stock nginx, `web/_config/nginx.conf`) → private site bucket mounted read-only.
+
+| Setting | Where | Value | If it changes |
+| --- | --- | --- | --- |
+| SSL/TLS mode | Cloudflare → SSL/TLS | **Full**, not Full (strict) | Google can't renew the domain mapping's certificate while Cloudflare proxies the record. Under Full (strict) the map breaks the day it expires. |
+| Always Use HTTPS, minimum TLS 1.2 | SSL/TLS → Edge Certificates | on, 1.2 | — |
+| HSTS | SSL/TLS → Edge Certificates | 6 months, includeSubDomains, no preload | Browsers refuse plain HTTP on every subdomain for 6 months. Never add an HTTP-only subdomain. |
+| Cache Rule (maps) | Caching → Cache Rules | both map hostnames: eligible for cache, edge TTL from `Cache-Control`, browser TTL from origin | Without it HTML, JSON and fonts aren't cached and every visit hits Cloud Run. |
+| Transform Rule "origin secret" | Rules → Transform Rules → request headers | both map hostnames: set `X-Origin-Auth` to the secret | Without it every request gets **403** (see "Origin secret"). |
+| Redirect Rule | Rules → Redirect Rules | `www.usefulailab.org/*` → `https://usefulailab.org/${1}`, 301 | — |
+| Bots | Security settings, "Bot traffic" | Bot Fight Mode off; AI Crawler and Agent policies all **Allow**; Bot Preference Sync off; AI Labyrinth off; Browser Integrity Check off; lowest Security Level; managed ruleset **on** | Visitors on VPNs, headless browsers and AI tools get challenged or blocked. The managed ruleset only blocks attacks. |
+| Cloudflare analytics (RUM) | automatic on the free plan; no working off switch | injected into every page | Blocked by the page's `Content-Security-Policy`. Never allow `static.cloudflareinsights.com`: the site promises no tracking. |
+| DNSSEC | Cloudflare → DNS → Settings, plus a DS record at **Porkbun** (key tag 2371, algorithm 13, digest type 2) | on | Before moving DNS off Cloudflare or turning DNSSEC off, **delete the DS record at Porkbun first** and wait a day, or the whole domain stops resolving. |
+| Email records | DNS | null MX (`.`), `v=spf1 -all`, `_dmarc` `v=DMARC1; p=reject;` | The domain can't send or receive email. Replace all three before setting up email. |
+| `google-site-verification` TXT | DNS | keep | Proves domain ownership to Google; the Cloud Run domain mappings depend on it. |
+| `web_public` | Terraform | `true` | Cloudflare can't sign in to Google. The origin secret is the access control. |
+
+**Rules for changes in this repo:**
+
+- **After every `pipeline push`, purge Cloudflare's cache** (Caching → Configuration → Purge Everything). Otherwise visitors see the old data for up to a year.
+- **A new hostname for this site** must be added to both the Cache Rule and the Transform Rule, or it gets 403s.
+- **Every nginx `location`** repeats the security headers and `if ($origin_denied) { return 403; }`: a location's own `add_header` replaces the server's. A new location must copy both.
+- **Scripts:** the Content-Security-Policy allows scripts only from this site, `cdnjs.cloudflare.com/ajax/libs/maplibre-gl/` and `cdn.jsdelivr.net/npm/`. A script from anywhere else fails to load until the policy allows it.
+- **`/_config/` is never served.** The whole bucket is nginx's web root, and `_config/` holds the origin secret.
+- **nginx changes need a restart.** Upload `web/_config/nginx.conf` to the bucket's `_config/`, then `gcloud run services update web --region us-central1 --update-labels redeploy=$(date +%s)`. If the new revision fails to start, Cloud Run keeps the old one serving, but the bad file in the bucket also breaks the old revision's next cold start: **revert the bucket file first**, then read the logs.
+- **To check the site directly** (the `run.app` URL), send the secret: `curl -H "X-Origin-Auth: $(cat ~/.config/usefulailab/origin-secret.txt)" <url>`. Without it you get 403, which is correct.
+
 ## Why this setup
 
 - **Cloudflare's free plan** has no charge for traffic. It only caches files up to 512 MB, which is why no published file may be over 128 MiB (`MAX_FILE` in `pipeline/storage.py`) and the base map is published in pieces.
