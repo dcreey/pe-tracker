@@ -23,7 +23,7 @@ variable "raw_retention_days" {
 }
 
 variable "web_viewers" {
-  description = "Principals allowed to open the private website through `gcloud run services proxy`."
+  description = "Principals allowed to open the website through `gcloud run services proxy` when web_public is false."
   type        = list(string)
   default     = ["user:dcreey@gmail.com"]
 }

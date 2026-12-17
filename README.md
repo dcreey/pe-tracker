@@ -1,6 +1,6 @@
-# PE Tracker — data pipeline and site
+# Who Owns It? — data pipeline and site
 
-Shows which local businesses are independent, corporate-chain, or private-equity-backed, by industry, from public records. Pilot: **Illinois**. See [CONTEXT.md](CONTEXT.md) for the product and [docs/rough-draft.md](docs/rough-draft.md) for the original proposal.
+Shows which local businesses are independent, corporate-chain, or private-equity-backed, by industry, from public records. Pilot: **Illinois and Ohio**. Live at https://who-owns-it.usefulailab.org. See [CONTEXT.md](CONTEXT.md) for the product and [docs/rough-draft.md](docs/rough-draft.md) for the original proposal.
 
 ```sh
 mise install                          # Python 3.13 + uv + terraform + gcloud

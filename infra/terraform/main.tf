@@ -125,7 +125,7 @@ resource "google_storage_bucket_iam_member" "pipeline_rw" {
   member = "serviceAccount:${google_service_account.pipeline.email}"
 }
 
-# --- Private website ----------------------------------------------------------------
+# --- Website ----------------------------------------------------------------------
 #
 # Cloud Run serves the site bucket with a stock nginx image; the bucket is mounted
 # read-only (Cloud Storage volume), so publishing is just `pipeline push`. Only
