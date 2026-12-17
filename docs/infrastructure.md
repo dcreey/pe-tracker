@@ -25,9 +25,11 @@ cd infra/terraform && ./tf init && ./tf plan -out=tfplan && ./tf apply tfplan
 | `pe-tracker-prod-staged` | Working Parquet per region; versioned |
 | `pe-tracker-prod-site` | Website (`web/` at the root) + `data/` JSON; private until `site_public = true` |
 | `pipeline@` service account | Object admin on the three buckets; no keys |
-| Cloud Run `web` | Private nginx serving the site bucket; open with `gcloud run services proxy web --region us-central1 --port 8080` |
+| Cloud Run `web` | Public nginx (`nginx:1.30.9-alpine`; keep it on the current stable release) serving the site bucket: https://web-alidzc5kwq-uc.a.run.app |
 
 Publish with `pipeline push`. Bucket names are mirrored in `config/gcp.yaml`.
+
+**No published site file may be over 128 MiB** (`MAX_FILE` in `pipeline/storage.py`; `push` refuses otherwise). CDNs only cache files up to a size (512 MB on Cloudflare's free plan), and a cache miss on a big file is slow and costly. Split anything bigger into content-named pieces, as `pipeline/basemap.py` does. Caching is described in [cdn.md](cdn.md#after-each-pipeline-push).
 
 ## Making the site public
 

@@ -37,5 +37,5 @@ variable "web_public" {
 variable "web_image" {
   description = "Stock nginx image that serves the site bucket (mounted read-only); no custom build needed."
   type        = string
-  default     = "nginx:1.27-alpine"
+  default     = "nginx:1.30.9-alpine" # stable; keep current: nginx security releases are frequent
 }
