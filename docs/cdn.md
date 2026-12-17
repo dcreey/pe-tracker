@@ -48,7 +48,7 @@ To undo: put Porkbun's nameservers back (`curitiba`, `fortaleza`, `maceio`, `sal
    | CNAME | `who-owns-it` | `ghs.googlehosted.com` | **DNS only for now** |
 
    (`./tf output domain_mapping_records` shows the same record.)
-4. Wait until Google's certificate is issued: usually 15 minutes, up to a day. It's done when `gcloud beta run domain-mappings describe --domain who-owns-it.usefulailab.org --region us-central1` shows `CertificateProvisioned: True`, and `curl -sI https://who-owns-it.usefulailab.org/` answers `200`. Google can only issue it while the record is DNS only.
+4. Wait until Google's certificate is issued: usually 15 minutes, up to a day. It's done when `curl -sI https://who-owns-it.usefulailab.org/ | head -1` answers `HTTP/2 200` (before that it fails with a certificate error). Google can only issue it while the record is DNS only.
 5. Switch the record to **Proxied** (orange cloud).
 
 If the certificate is still pending after a day, delete and re-create the mapping (`./tf apply -replace=google_cloud_run_domain_mapping.web[0]`).
