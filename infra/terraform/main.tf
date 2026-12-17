@@ -213,3 +213,17 @@ resource "google_cloud_run_v2_service_iam_member" "web_public" {
   role     = "roles/run.invoker"
   member   = "allUsers"
 }
+
+# The CDN (Cloudflare) reaches the service at the public hostname. Cloud Run picks the service by the Host header,
+# and Cloudflare's free plan can't rewrite it, so the hostname is mapped to the service here (free). See docs/cdn.md.
+resource "google_cloud_run_domain_mapping" "web" {
+  count    = var.custom_domain == "" ? 0 : 1
+  location = var.region
+  name     = var.custom_domain
+  metadata {
+    namespace = var.project_id
+  }
+  spec {
+    route_name = google_cloud_run_v2_service.web.name
+  }
+}

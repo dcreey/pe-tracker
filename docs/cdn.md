@@ -1,79 +1,93 @@
-# Public site: who-owns-it.usefulailab.org through Bunny CDN
+# Public site: who-owns-it.usefulailab.org through Cloudflare
 
-The public site is the site bucket (`pe-tracker-prod-site`) served through a [bunny.net](https://bunny.net) pull zone. The Cloud Run service stays as it is, for private previews.
+Visitors → Cloudflare (free plan; caches at the edge) → Cloud Run `web` (nginx, public) → site bucket `pe-tracker-prod-site` (private, mounted read-only).
 
-Visitors → Bunny CDN (caches at the edge) → `https://storage.googleapis.com/pe-tracker-prod-site/...`
+The other map, medical-costs.usefulailab.org, is set up the same way from the healthcare-map repo. Steps marked **(once)** are shared by both: do them only the first time.
 
-## Why Bunny
+## Why this setup
 
-The lowest cost we found that isn't Cloudflare, with no monthly fee:
-
-| Option | Fixed cost | Per GB served |
-| --- | --- | --- |
-| **Bunny CDN, Standard network** | none (prepaid credit) | $0.01 North America and Europe, $0.03 Asia, $0.045 South America |
-| Google Cloud CDN | ~$18/month for the load balancer | ~$0.08 |
-| Firebase Hosting → Cloud Run | none | first 10 GB free, then $0.15 |
-| Serving straight from the bucket | none | ~$0.12 (Cloud Storage internet egress) |
-
-Bunny also fully supports HTTP range requests, which the map depends on (the base map pieces `basemap/tiles/usa-*.bin` are read in small ranges).
-
-Google only bills when Bunny fetches a file it doesn't have yet (a cache fill), at Cloud Storage's internet egress rate.
+- **Cloudflare's free plan** has no charge for traffic. It only caches files up to 512 MB, which is why no published file may be over 128 MiB (`MAX_FILE` in `pipeline/storage.py`) and the base map is published in pieces.
+- **Cloud Run as the origin**, not the bucket: nginx already serves `/` as `index.html`, compresses the JSON and sets every file's caching. The bucket stays private.
+- **A Cloud Run domain mapping** (free): Cloud Run picks the service by the requested hostname, and Cloudflare's free plan can't change it (that's Enterprise-only), so who-owns-it.usefulailab.org is mapped to the service.
+- Google bills only when Cloudflare fetches a file it doesn't have yet (Cloud Run requests and internet egress, about $0.12/GB). Most files are cached for a year at the edge.
 
 ## One-time setup
 
-### 1. Make the site bucket readable
+### 1. Add the domain to Cloudflare (once)
 
-Bunny reads the bucket anonymously. In `infra/terraform`, create a `terraform.tfvars` containing `site_public = true`, then plan and apply (see [infrastructure.md](infrastructure.md)). This gives `allUsers` read access to the **site bucket only**; raw and staged stay private.
+1. Create a free account at [cloudflare.com](https://dash.cloudflare.com/sign-up) and **Add a domain**: `usefulailab.org`, **Free** plan.
+2. When it offers to **block AI crawlers** or manage `robots.txt`, say no: the site publishes `llms.txt` for them.
+3. Check the imported DNS records. As of December 2026 there are just these two, both for Netlify. Set both to **DNS only** (grey cloud), so the main site keeps going straight to Netlify:
 
-This step makes the published data public. Check first that every PE label comes from a reviewed entry in `config/pe_firms.yaml`.
+   | Type | Name | Content | Proxy |
+   | --- | --- | --- | --- |
+   | A | `@` | `75.2.60.5` | DNS only |
+   | CNAME | `www` | `usefulailab.netlify.app` | DNS only |
 
-Anyone who learns the bucket name can also download straight from Google, which skips the CDN and is billed at Google's rate. The $50 budget alert covers this.
+   There is no email (MX), DNSSEC or CAA record to carry over.
+4. Cloudflare shows two nameservers (like `xxx.ns.cloudflare.com`). At **Porkbun → Domain Management → usefulailab.org → Authoritative Nameservers**, replace Porkbun's four with those two.
+5. Wait for Cloudflare to email that the domain is **Active** (minutes, at most a day). The main site stays up throughout.
 
-### 2. Create the pull zone (bunny.net dashboard)
+To undo: put Porkbun's nameservers back (`curitiba`, `fortaleza`, `maceio`, `salvador`.ns.porkbun.com).
 
-1. **CDN → Add Pull Zone**
-   - Name: `who-owns-it` (gives `who-owns-it.b-cdn.net`)
-   - Origin URL: `https://storage.googleapis.com/pe-tracker-prod-site`
-   - Tier: **Standard**
-   - Pricing zones: all on. To keep costs down you can turn off the expensive zones (Middle East & Africa, South America); visitors there are then served from the nearest enabled zone.
-2. **Origin**
-   - **Forward Host Header: off.** Google needs `Host: storage.googleapis.com`; with it on, every request fails.
-3. **Caching → General**
-   - Cache expiration time: **Respect origin Cache-Control**. `pipeline push` sets it per file (see `pipeline/storage.py`).
-   - **Smart Cache: off.** It never caches JSON, which is most of the data.
-   - Browser cache expiration: **match server cache expiration**.
-   - Turn on **Optimize for large object delivery** (labelled "Optimize for video delivery" in some places). It caches the base map pieces in chunks, so a range request doesn't pull a whole file.
-4. **Caching → Compression:** make sure gzip/Brotli compression is on. The bucket stores files uncompressed, and the JSON shrinks a lot.
-5. **Edge rules**
-   - **Home page.**
-     - Action: *Change Origin URL* to `https://storage.googleapis.com/pe-tracker-prod-site/index.html`
-     - Condition: *Request URL* matches `https://who-owns-it.usefulailab.org/` and `https://who-owns-it.b-cdn.net/`
-     - The bucket has no "index page" setting, so without this rule `/` returns an error.
-     - If `/` still errors after the step 7 checks, use a *Redirect* to `/index.html` instead.
-   - No cache-time rules are needed: `push` sets every file's caching (see "After each `pipeline push`").
-6. **Hostnames:**
-   - Add `who-owns-it.usefulailab.org`.
-   - After the DNS record below resolves, click **Activate SSL** (free certificate) and turn on **Force SSL**.
+### 2. Prove to Google you own the domain (once)
 
-### 3. DNS (Porkbun)
+1. Run `gcloud domains verify usefulailab.org`. It opens Google Search Console. Choose the **Domain** property type.
+2. It gives a `TXT` record (`google-site-verification=…`). Add it in Cloudflare DNS: type `TXT`, name `@`.
+3. Click **Verify** in Search Console. Use the same Google account as `gcloud`.
 
-| Type | Host | Answer |
-| --- | --- | --- |
-| CNAME | `who-owns-it` | `who-owns-it.b-cdn.net` |
+### 3. Map who-owns-it.usefulailab.org to the Cloud Run service
 
-### 4. Check it
+1. In `infra/terraform/variables.tf`, set the `custom_domain` default to `"who-owns-it.usefulailab.org"`.
+2. `cd infra/terraform && ./tf plan`. It should add only `google_cloud_run_domain_mapping.web`. Then `./tf apply`.
+3. In Cloudflare DNS, add:
+
+   | Type | Name | Content | Proxy |
+   | --- | --- | --- | --- |
+   | CNAME | `who-owns-it` | `ghs.googlehosted.com` | **DNS only for now** |
+
+   (`./tf output domain_mapping_records` shows the same record.)
+4. Wait until Google's certificate is issued: usually 15 minutes, up to a day. It's done when `gcloud beta run domain-mappings describe --domain who-owns-it.usefulailab.org --region us-central1` shows `CertificateProvisioned: True`, and `curl -sI https://who-owns-it.usefulailab.org/` answers `200`. Google can only issue it while the record is DNS only.
+5. Switch the record to **Proxied** (orange cloud).
+
+If the certificate is still pending after a day, delete and re-create the mapping (`./tf apply -replace=google_cloud_run_domain_mapping.web[0]`).
+
+### 4. Cloudflare settings
+
+**SSL/TLS → Overview (once):** mode **Full**, not Full (strict). Cloudflare still connects over HTTPS but won't fail if Google can't renew its certificate behind the proxy. Then **SSL/TLS → Edge Certificates → Always Use HTTPS**: on.
+
+**Caching → Cache Rules → Create rule** (one rule can cover both maps):
+- Name: `Maps: cache everything, as the origin says`
+- When: **Hostname** is in `medical-costs.usefulailab.org`, `who-owns-it.usefulailab.org`
+- Cache eligibility: **Eligible for cache**
+- Edge TTL: **Use cache-control header if present, bypass cache if not**
+- Browser TTL: **Respect origin TTL**
+
+Without it, Cloudflare doesn't cache HTML, JSON or the map's font files.
+
+**Security (once), so no visitor is challenged:**
+- **Security → Bots:** Bot Fight Mode **off**; AI Scrapers and Crawlers **off** (allow).
+- **Security → Settings:** Browser Integrity Check **off**; Security Level **Essentially Off** (or the lowest offered); Challenge Passage as is.
+- **Overview → Managed robots.txt:** off.
+
+Cloudflare's always-on DDoS protection can't be turned off. It acts on floods, not normal visitors.
+
+### 5. Check it
 
 ```sh
-curl -sI https://who-owns-it.usefulailab.org/ | head -5                    # 200, text/html
-curl -sI https://who-owns-it.usefulailab.org/data/overview.json | grep -i -E 'cache-control|cdn-cache'
-curl -s -r 0-99 -o /dev/null -w '%{http_code}\n' https://who-owns-it.usefulailab.org/basemap/$(curl -s https://who-owns-it.usefulailab.org/basemap/usa.json | jq -r '.parts[0]')   # 206
+curl -sI https://who-owns-it.usefulailab.org/ | grep -iE '^HTTP|cf-cache-status|cache-control'    # 200
+curl -sI https://who-owns-it.usefulailab.org/basemap/usa.json | grep -iE 'cf-cache-status|age'      # run twice: HIT the second time
+P=$(curl -s https://who-owns-it.usefulailab.org/basemap/usa.json | jq -r '.parts[0]')
+curl -s -r 0-99 -o /dev/null -w '%{http_code}\n' https://who-owns-it.usefulailab.org/basemap/$P       # 206
 ```
 
-Run the second command twice. The second response should show `CDN-Cache: HIT`.
+Open who-owns-it.usefulailab.org in a private window, zoom around the map, and check nothing is challenged or blocked.
 
 ## After each `pipeline push`
 
-**Purge the CDN cache.** A purge is free (in Bunny: **Purge Cache** on the pull zone).
+**Purge the CDN cache. This is required:** the edge keeps everything except content-named files for a year, so without a purge visitors keep seeing the old site.
+
+In Cloudflare: **Caching → Configuration → Custom Purge → Hostname** `who-owns-it.usefulailab.org`. If hostname purge isn't offered on the free plan, use **Purge Everything**: it also empties the other map's cache (refilled from Google as visitors come back; a small cost) and doesn't affect the main site, which isn't proxied. A purge is free.
 
 `push` sets two kinds of caching (`MAX_FILE`, `FOREVER` and `LONG` in `pipeline/storage.py`; `web/_config/nginx.conf` sets the same for the Cloud Run service):
 
@@ -82,8 +96,8 @@ Run the second command twice. The second response should show `CDN-Cache: HIT`.
 | Content-named: `basemap/tiles/` | `public, max-age=31536000, immutable` | 1 year | 1 year |
 | Everything else: page, app, `data/`, `basemap/usa.json`, map fonts and icons | `public, max-age=300, s-maxage=31536000` | 1 year, until purged | 5 minutes |
 
-So the CDN keeps everything until you purge it, and visitors see a new release at most 5 minutes after the purge. The base map pieces never need purging: a new build has new names, and the previous build's pieces stay for pages still open on it.
+So visitors see a new release at most 5 minutes after the purge. Content-named files never need purging: a new build has new names, and the previous build's base map pieces stay for pages still open on it.
 
 ## Costs
 
-Cache fills are billed by Google at Cloud Storage's internet egress rate; edge traffic is billed by Bunny at $0.01/GB in North America and Europe. Example: 1,000 visitors a month, each loading ~10 MB of map tiles and data, is 10 GB, which is **about $0.10 a month** from Bunny, plus a few GB of cache fills from Google. Bunny is prepaid: add credit and it is drawn down.
+Cloudflare's free plan: $0, whatever the traffic. Google: Cloud Run requests and internet egress only for cache fills (each file once per Cloudflare location until it's purged or replaced), plus storage. See [costs.md](costs.md).

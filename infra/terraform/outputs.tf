@@ -15,3 +15,8 @@ output "web_url" {
   description = "Open directly if web_public = true (unlisted URL, unauthenticated); otherwise open with `gcloud run services proxy web --region us-central1` (see docs/infrastructure.md)."
   value       = google_cloud_run_v2_service.web.uri
 }
+
+output "domain_mapping_records" {
+  description = "DNS records the custom domain needs (docs/cdn.md)"
+  value       = try(google_cloud_run_domain_mapping.web[0].status[0].resource_records, [])
+}

@@ -23,7 +23,7 @@ cd infra/terraform && ./tf init && ./tf plan -out=tfplan && ./tf apply tfplan
 | --- | --- |
 | `pe-tracker-prod-raw` | Source downloads; deleted after 30 days |
 | `pe-tracker-prod-staged` | Working Parquet per region; versioned |
-| `pe-tracker-prod-site` | Website (`web/` at the root) + `data/` JSON; private until `site_public = true` |
+| `pe-tracker-prod-site` | Website (`web/` at the root) + `data/` JSON; private, served through Cloud Run |
 | `pipeline@` service account | Object admin on the three buckets; no keys |
 | Cloud Run `web` | Public nginx (`nginx:1.30.9-alpine`; keep it on the current stable release) serving the site bucket: https://web-alidzc5kwq-uc.a.run.app |
 
@@ -33,4 +33,4 @@ Publish with `pipeline push`. Bucket names are mirrored in `config/gcp.yaml`.
 
 ## Making the site public
 
-Set `site_public = true` (in a `terraform.tfvars` or with `-var`) and apply. This grants `allUsers` read access on the site bucket only. The public address is https://who-owns-it.usefulailab.org, served through a Bunny CDN pull zone; the full setup is in [cdn.md](cdn.md).
+The Cloud Run service is public (`web_public = true`); the site bucket stays private (`site_public = false`). The public address is https://who-owns-it.usefulailab.org: Cloudflare in front of the Cloud Run service, through a Cloud Run domain mapping (`custom_domain`). The full setup is in [cdn.md](cdn.md).

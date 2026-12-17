@@ -1,6 +1,6 @@
 # What it costs to finish and run: all 50 states, one year
 
-An estimate, made December 2026, for running the full site: every state, data refreshed once a month, with modest traffic, served through the Bunny CDN described in [cdn.md](cdn.md). The industries are the active ones today: nursing homes, dialysis, hospice, home health, dentists and vets. The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
+An estimate, made December 2026, for running the full site: every state, data refreshed once a month, with modest traffic, served through a CDN. **These figures assume Bunny CDN; the site now uses Cloudflare's free plan ([cdn.md](cdn.md)), so the serving and refill lines are due to be redone.** The industries are the active ones today: nursing homes, dialysis, hospice, home health, dentists and vets. The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
 
 It covers running costs, AI, and the one-time cost of finishing the build with AI coding help. **It does not include anyone's time, and this project needs a lot of checking by people** (see the end).
 

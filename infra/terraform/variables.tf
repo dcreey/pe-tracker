@@ -31,11 +31,17 @@ variable "web_viewers" {
 variable "web_public" {
   description = "Allow unauthenticated access to the website's Cloud Run URL (unlisted, not linked anywhere, but not access-controlled). Leave false normally; flip on to share a link, then back off."
   type        = bool
-  default     = false
+  default     = true # public: the CDN reads it (docs/cdn.md)
 }
 
 variable "web_image" {
   description = "Stock nginx image that serves the site bucket (mounted read-only); no custom build needed."
   type        = string
   default     = "nginx:1.30.9-alpine" # stable; keep current: nginx security releases are frequent
+}
+
+variable "custom_domain" {
+  description = "Public hostname mapped to the web service, for the CDN (docs/cdn.md). Empty until the domain is verified in Search Console; then who-owns-it.usefulailab.org."
+  type        = string
+  default     = ""
 }
