@@ -1,8 +1,8 @@
-# What it costs to run: all 50 states, one year
+# What it costs to finish and run: all 50 states, one year
 
 An estimate, made December 2026, for running the full site: every state, data refreshed once a month, with modest traffic, served through the Bunny CDN described in [cdn.md](cdn.md). The industries are the active ones today: nursing homes, dialysis, hospice, home health, dentists and vets. The same numbers are shown on the project's page at usefulailab.org, and the one-year funding goal comes from them.
 
-It covers running costs and AI. **It does not include anyone's time, and this project needs a lot of checking by people** (see the end).
+It covers running costs, AI, and the one-time cost of finishing the build with AI coding help. **It does not include anyone's time, and this project needs a lot of checking by people** (see the end).
 
 ## Result
 
@@ -15,19 +15,42 @@ It covers running costs and AI. **It does not include anyone's time, and this pr
 | Low-cost AI sorting new and changed dentist and vet websites | $2 | $24 |
 | AI double-checking new chain and private-equity flags | $35 | $420 |
 | AI researching newly found owners | $20 | $240 |
-| AI help writing the code (Claude Pro plan) | $20 | $240 |
-| **Running total** | **$90** | **$1,080** |
+| **Running total** | **$70** | **$840** |
 | First full run: gather and check every practice website | | $15 |
 | First AI sorting of about 100,000 dentist and vet websites | | $20 |
 | First AI double-check of about 55,000 flagged businesses | | $360 |
 | First AI research of about 3,000 owners and chains | | $450 |
-| Buffer for failed runs and busy months (about 25%) | | $481 |
-| Subtotal | | $2,406 |
-| Margin for error (25% of the subtotal) | | $602 |
-| **Estimated total** | | **$3,008** |
-| **Funding goal, one year (rounded up)** | | **$3,100** |
+| AI coding help while building the rest: Claude Pro plan for 3 months | | $60 |
+| Buffer for failed runs and busy months (about 25%) | | $436 |
+| Subtotal | | $2,181 |
+| Margin for error (25% of the subtotal) | | $545 |
+| **Estimated total** | | **$2,726** |
+| **Funding goal, one year (rounded up)** | | **$2,800** |
 
-Most of the money is checking, not hosting. Gathering, storing and serving the data is about $15 a month. The AI double-check and owner research, plus the AI coding help, are the rest.
+Most of the money is checking, not hosting. Gathering, storing and serving the data is about $15 a month. The AI double-check and owner research are most of the rest.
+
+## Building the rest (one time)
+
+Measured from git history and the Claude Code session logs for this repo:
+
+| | So far | Still to build (estimate) |
+| --- | --- | --- |
+| Time | about 17 active hours over 5 working days, Oct 1–8, 2026; 52 commits, about 5,000 lines | about 70 hours over 3 months, part-time |
+| AI tokens | about 300 million, 98% of them cached re-reads of the code and conversation (Claude Sonnet 5.5) | about 1 billion |
+| Value at pay-as-you-go API prices | about $50 | about $200 |
+| Actual cost | covered by a Claude Pro plan ($20 a month) | the Pro plan for 3 months, $60 |
+
+More is left here than has been built, relative to the Medical Cost Map:
+- Loading every state, not just Illinois and Ohio.
+- Finishing the dentist and vet method and checking it by hand.
+- Building the AI sorting, double-check and owner-research steps.
+- A review queue so people can work through the disagreements.
+- The PECOS owner files for hospice and home health.
+- Corrections from business owners, the public CDN, and getting ready for launch.
+
+**How the tokens were counted:** each logged response's token usage, counted once per response. Priced at Claude Sonnet 5.5 rates ($2 per million input tokens, $10 per million output, $2.50–4 per million for cache writes, $0.10 per million for cache reads).
+
+Pro plan limits can stretch the calendar time, not the cost. The checking work above is people's time, and it isn't in these hours.
 
 ## How much data, compared with the Medical Cost Map
 
@@ -85,11 +108,9 @@ The Medical Cost Map costs more to process and serve, because of billions of row
 - **Later months:** newly found owners.
 - Only reviewed entries can label a business private-equity owned (see CLAUDE.md). The AI research speeds up that review; it doesn't replace it.
 
-**AI help writing the code: $20 a month.** Claude wrote all 52 of the code changes so far, on the Claude Pro plan. The plan is shared with the site's other projects, so if more than one project is funded, this line is counted only once.
+**Buffer: $436.** About 25% of the running total plus the one-time items, for re-runs and busy months.
 
-**Buffer: $481.** About 25% of the running total plus the one-time items, for re-runs and busy months.
-
-**Margin for error: $602.** A further 25% on the subtotal. Only Illinois and Ohio have been run, the website checking hasn't been timed at national scale, and the AI checking hasn't been tried at all.
+**Margin for error: $545.** A further 25% on the subtotal. Only Illinois and Ohio have been run, the website checking hasn't been timed at national scale, and the AI checking hasn't been tried at all.
 
 The pilot rule is still free tools only (see CLAUDE.md). The AI lines are for after the free method has been checked by hand on the Illinois sample.
 
@@ -111,6 +132,6 @@ The pilot rule is still free tools only (see CLAUDE.md). The AI lines are for af
 - Anthropic:
   - Claude Haiku 5.5 and Claude Sonnet 5.5 prices, and the Batch API discount (half price).
   - Web search at $10 per 1,000 searches.
-  - Claude Pro plan at $20 a month.
+  - Claude Pro plan at $20 a month, and Claude Sonnet 5.5 prices for the token values.
 
 Check them again before quoting these numbers anywhere. They change.
