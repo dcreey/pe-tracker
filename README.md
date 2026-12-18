@@ -1,6 +1,6 @@
 # Who Owns It? — data pipeline and site
 
-**Live: [who-owns-it.usefulailab.org](https://who-owns-it.usefulailab.org)** · Part of [Useful AI Lab](https://usefulailab.org/#pe-tracker) · [Report a mistake](https://github.com/dcreey/pe-tracker/issues/new?template=mistake.yml)
+**Live: [who-owns-it.usefulailab.org](https://who-owns-it.usefulailab.org)** · Part of [Useful AI Lab](https://usefulailab.org/projects/pe-tracker) · [Report a mistake](https://github.com/dcreey/pe-tracker/issues/new?template=mistake.yml)
 
 Shows which local businesses are independent, corporate-chain, or private-equity-backed, by industry, from public records. Pilot: **Illinois and Ohio**. Live at https://who-owns-it.usefulailab.org. See [CONTEXT.md](CONTEXT.md) for the product and [docs/rough-draft.md](docs/rough-draft.md) for the original proposal.
 

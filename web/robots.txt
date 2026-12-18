@@ -2,3 +2,5 @@
 # including search engines and AI tools.
 User-agent: *
 Allow: /
+
+Sitemap: https://who-owns-it.usefulailab.org/sitemap.xml
