@@ -15,3 +15,7 @@ tfplan
 
 # Origin secret for Cloudflare (lives only in the site bucket)
 web/_config/origin-auth.conf
+
+# Secrets never go in the repo (lab rule 6)
+.env
+.env.*
