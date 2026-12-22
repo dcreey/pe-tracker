@@ -37,6 +37,7 @@ jobs:
           ./ratchet lint .github/workflows/*.yml && rm ratchet
       - uses: 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951' # v10.4.2
         with:
+          version: '0.14.0'
           enable-cache: false
       - name: 'Workflow mistakes, and each run: script through shellcheck (actionlint)'
         run: 'uvx --from actionlint-py==1.7.12.25 actionlint'
