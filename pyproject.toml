@@ -21,3 +21,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["pipeline"]
+
+[tool.ruff.lint]
+# Rules that catch mistakes, not style (the CI workflow runs them): undefined or unused names, syntax errors, likely bugs.
+# Left out: B023 (each closure here is called in the same loop step it's made in), and B905/B007/B904, which are style.
+select = ["F", "E9", "B", "PLE"]
+ignore = ["B023", "B905", "B007", "B904"]

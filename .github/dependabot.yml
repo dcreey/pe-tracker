@@ -1,0 +1,25 @@
+# Dependabot opens a pull request when an action or dependency has a new version (or a security fix), once a week,
+# grouped into one pull request per ecosystem. Actions stay pinned by commit SHA; Dependabot updates the SHA and the version comment.
+version: 2
+updates:
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: 'uv'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    groups:
+      uv:
+        patterns: ['*']
+  - package-ecosystem: 'terraform'
+    directory: '/infra/terraform'
+    schedule:
+      interval: 'weekly'
+    groups:
+      terraform:
+        patterns: ['*']

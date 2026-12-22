@@ -12,7 +12,7 @@ import httpx
 import polars as pl
 
 from . import paths
-from .cms import SCHEMA, _clean
+from .cms import _clean
 from .region import Region
 
 CATALOG = "https://stac.overturemaps.org/catalog.json"

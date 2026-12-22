@@ -1,0 +1,63 @@
+name: 'CI'
+
+# Fast checks on every push to main and every pull request, all on Linux in under a minute: Python lint (the rules in
+# pyproject.toml: mistakes, not style), the lock file matches pyproject.toml, every module compiles, the page's scripts
+# parse, and the Terraform is formatted and valid (no cloud access: -backend=false). The map's data and the site itself
+# are published by hand through the pipeline (README), never by this workflow.
+on:
+  push:
+    branches: ['main']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: 'read'
+
+concurrency:
+  group: 'ci-${{ github.ref }}'
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: 'Python: lint, lock file, compile'
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 10
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951' # v10.4.2
+        with:
+          enable-cache: false
+      - name: 'Lint (ruff, rules in pyproject.toml)'
+        run: 'uvx ruff@0.17.8 check --output-format github .'
+      - name: 'uv.lock matches pyproject.toml'
+        run: 'uv lock --check'
+      - name: 'Every module compiles'
+        run: 'uv run --frozen python -m compileall -q pipeline'
+
+  web:
+    name: 'Page scripts parse'
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 5
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7.0.1
+        with:
+          persist-credentials: false
+      - run: 'git ls-files -z ''web/*.js'' | xargs -0 -n1 node --check'
+
+  terraform:
+    name: 'Terraform: format and validate'
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 10
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: 'hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e' # v4.0.1
+        with:
+          terraform_version: '1.16.4'
+          terraform_wrapper: false
+      - run: 'terraform fmt -check -recursive -diff infra/terraform'
+      - run: 'terraform -chdir=infra/terraform init -backend=false -input=false'
+      - run: 'terraform -chdir=infra/terraform validate'

@@ -47,8 +47,7 @@ def _tokens(s: str) -> set[str]:
 BAD_WORDS = {"if", "you", "us", "our", "we", "info", "address", "read", "more", "treatment", "problems", "pain", "contact",
              "proud", "learn", "click", "here", "all", "rights", "reserved", "hours", "monday", "friday", "book", "now", "online",
              "directions", "appointment", "appointments", "services", "reviews", "patients", "new", "home", "menu", "search",
-             "details", "location", "locations", "office", "today", "corporate", "section", "skip", "content", "menu",
-             "feedback", "emergencies", "information", "accessibility", "touch", "get", "links", "testimonials", "previous",
+             "details", "location", "locations", "office", "today", "corporate", "section", "skip", "content", "feedback", "emergencies", "information", "accessibility", "touch", "get", "links", "testimonials", "previous",
              "member", "plan", "privacy", "policy", "notice", "visit", "chorus", "choir", "church"}
 INDIVIDUAL = re.compile(r"^(?:Dr|Doctor|Mr|Mrs|Ms|Drs)\b\.?", re.I)  # "owned by Dr Smith": an individual owner
 

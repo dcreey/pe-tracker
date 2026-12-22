@@ -1,0 +1,80 @@
+name: 'Security'
+
+# The same checks in every Useful AI Lab repository. On every push to main, every pull request, and every Monday:
+# new vulnerabilities are published all the time, so a quiet repository is checked too, and a failed run emails the owner.
+# Everything here is pinned, so nothing changes under us: actions by commit SHA (ratchet checks that below), tools by
+# version and checksum. Dependabot (.github/dependabot.yml) proposes the updates.
+on:
+  push:
+    branches: ['main']
+  pull_request:
+  schedule:
+    - cron: '23 7 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: 'security-${{ github.ref }}'
+  cancel-in-progress: true
+
+jobs:
+  workflows:
+    name: 'Workflows: pinned, actionlint, zizmor'
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 5
+    permissions:
+      contents: 'read'
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 'Every action is pinned to a commit and every container to a digest (ratchet)'
+        run: |
+          curl -fsSL -o ratchet.tgz https://github.com/sethvargo/ratchet/releases/download/v0.12.0/ratchet_0.12.0_linux_amd64.tar.gz
+          echo 'e1fb026d93d84020cc4354dd3fdc667f6e03f04d017edcc4a2bddfc78c1efb56  ratchet.tgz' | sha256sum -c -
+          tar -xzf ratchet.tgz ratchet && rm ratchet.tgz
+          ./ratchet lint .github/workflows/*.yml && rm ratchet
+      - uses: 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951' # v10.4.2
+        with:
+          enable-cache: false
+      - name: 'Workflow mistakes, and each run: script through shellcheck (actionlint)'
+        run: 'uvx --from actionlint-py==1.7.12.25 actionlint'
+      - name: 'Workflow security: injection, token permissions, credentials left on disk (zizmor)'
+        run: 'uvx zizmor==1.33.1 --offline --no-progress .github/workflows'
+
+  secrets:
+    name: 'Secrets in the whole history (gitleaks)'
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 10
+    permissions:
+      contents: 'read'
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: 'Scan every commit (findings are redacted in the log)'
+        run: |
+          curl -fsSL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz' | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks && rm gitleaks.tgz
+          ./gitleaks git --redact --no-banner .
+
+  dependencies:
+    name: 'Known vulnerabilities in dependencies (osv-scanner)'
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 10
+    permissions:
+      contents: 'read'
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 'Every lock file and requirements file, checked against osv.dev'
+        run: |
+          curl -fsSL -o /tmp/osv-scanner https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64
+          echo '57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f  /tmp/osv-scanner' | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+          # Exit 128 means there is nothing to scan (no lock or requirements file yet), which is fine.
+          /tmp/osv-scanner scan source -r . || [ $? -eq 128 ]

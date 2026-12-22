@@ -11,7 +11,6 @@
 
 import json
 import math
-import re
 from datetime import date, datetime
 
 import polars as pl
@@ -93,7 +92,6 @@ def run(region: Region | None = None) -> None:
     """Union of every classified region into one dataset (owners and chains span states)."""
     regions = regions_built()
     df = pl.concat([pl.read_parquet(r.staged / "facilities.parquet") for r in regions], how="diagonal")
-    region = regions[0]
     df = relabel_local_groups(df)
     placed = df.filter(pl.col("lat").is_not_null())
     out = paths.ensure(paths.OUT / "data")
