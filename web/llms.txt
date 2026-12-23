@@ -1,0 +1,38 @@
+# Who Owns It?
+
+> Shows which local businesses are independent, corporate-chain, or private-equity-backed, by industry, from public records. Pilot regions: Illinois and Ohio.
+
+Part of [Useful AI Lab](https://usefulailab.org). Each business has a status (`pe`, `possible_pe`, `corporate`, `independent`, `nonprofit`, or `unknown`), plain-language evidence, and confidence. Companies are labeled `pe` only after human review; heuristic flags are `possible_pe` ("Possible PE (review)") and treated as leads. Ownership disclosures keep organizations only, not individuals.
+
+## Main page
+
+- [Who Owns It?](https://who-owns-it.usefulailab.org/): interactive map and search. Below zoom 8 it shows one circle per 3-digit ZIP prefix; zoomed in it shows facilities. Filter by industry and ZIP, or search owners, chains, and loaded places. Searches, filters, and selections stay in the URL query parameters (never personal data). Results, business cards, and owner panels have "Copy for AI" and Ask Claude / ChatGPT / Grok / Perplexity links built from loaded data; the site sends nothing.
+
+## Data files
+
+Static JSON split by area (about 50 KB on first load):
+
+- [overview.json](https://who-owns-it.usefulailab.org/data/overview.json): counts per 3-digit ZIP prefix (zoomed-out map).
+- `https://who-owns-it.usefulailab.org/data/z3/{zip3}.json`: full facility rows for one 3-digit ZIP prefix.
+- [owners.json](https://who-owns-it.usefulailab.org/data/owners.json): owners/operators with counts by industry and status, plus mini facility rows.
+- [zips.json](https://who-owns-it.usefulailab.org/data/zips.json): ZIP centers for filtering.
+- [meta.json](https://who-owns-it.usefulailab.org/data/meta.json): site metadata.
+- [basemap/usa.json](https://who-owns-it.usefulailab.org/basemap/usa.json): self-hosted vector tile manifest (no third-party map service).
+
+## Public sources
+
+- CMS Provider Data: nursing homes (organization ownership: role, %, start date), dialysis, hospice, home health.
+- Overture Maps Places: dentists and veterinarians.
+- CMS NPPES (NPI registry): matched to dentists by phone/address for NPI, parent organization, out-of-state mailing address, and shared authorized official count/title (never names; veterinarians are not in NPPES).
+- U.S. Census batch geocoder: street-level coordinates, ZIP centroid fallback.
+- Practice websites (Internet Archive fallback): homepage, privacy, terms, and about pages, honoring `robots.txt`, without paid APIs or LLMs.
+- OpenStreetMap via Protomaps: self-hosted vector basemap tiles.
+
+## Useful AI Lab principles
+
+Static site on free public sources; no paid servers or paid/metered APIs (AI included); no tracking, ads, or third-party scripts; `robots.txt` allows everyone, AI crawlers included.
+
+- [Useful AI Lab](https://usefulailab.org)
+- [Project page](https://usefulailab.org/projects/pe-tracker)
+- [Report a mistake](https://github.com/dcreey/pe-tracker/issues/new?template=mistake.yml)
+- [Lab rules](https://github.com/dcreey/useful-ai-lab)
