@@ -64,3 +64,12 @@ jobs:
       - run: 'terraform fmt -check -recursive -diff infra/terraform'
       - run: 'terraform -chdir=infra/terraform init -backend=false -input=false'
       - run: 'terraform -chdir=infra/terraform validate'
+
+  phone:
+    permissions:
+      contents: 'read'
+    uses: 'dcreey/useful-ai-lab/.github/workflows/lab-site-checks.yml@7d1fd44073e969cd131110309c99fb083c4270c6' # v1.1.0
+    with:
+      build: 'rm -r web/_config' # the server config isn't part of the site and is never served
+      folder: 'web'
+      pages: '/'
