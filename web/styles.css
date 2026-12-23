@@ -148,8 +148,8 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .check-closed { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
 
 .zip-row { display: flex; gap: 8px; }
-.zip-row input { flex: 0 0 110px; padding: 9px 11px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
-.zip-row select { flex: 1; padding: 9px 11px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.zip-row input { flex: 0 1 110px; min-width: 0; padding: 9px 11px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.zip-row select { flex: 1; min-width: 0; max-width: 100%; padding: 9px 11px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
 
 .review{margin:.75rem 0;padding:.6rem .75rem;border-left:4px solid var(--muted,#64748b);background:rgba(100,116,139,.1);border-radius:4px;font-size:.9rem}
 .review p{margin:.35rem 0}.review .sources{margin:.35rem 0;padding-left:1.1rem}.review-pe{border-left-color:#b91c1c}.review-not_pe{border-left-color:#15803d}
