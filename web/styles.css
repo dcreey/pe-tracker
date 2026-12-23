@@ -162,3 +162,14 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .benchmark p{margin:0 0 6px}.benchmark details summary{cursor:pointer;color:var(--accent,#2563eb)}.benchmark .note{color:var(--muted,#64748b)}
 .research-item{margin:0 0 14px}.research-item h4{margin:8px 0 4px}
 .report { font-size: 13px; margin-top: 12px; }
+
+/* "Copy for AI": one row of small buttons, a note, and the exact text behind a disclosure */
+.ai-copy { font-size: 13px; margin: 10px 0 6px; }
+.ai-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ai-copy-btn, .ai-ask { padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; text-decoration: none; cursor: pointer; }
+.ai-copy-btn { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.ai-copy-btn:hover, .ai-ask:hover, .ai-copy-btn:focus-visible, .ai-ask:focus-visible { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ai-status { color: var(--independent); font-weight: 600; font-size: 12px; }
+.ai-note { margin: 4px 0 2px; color: var(--muted); font-size: 12px; }
+.ai-details summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+.ai-pre { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }

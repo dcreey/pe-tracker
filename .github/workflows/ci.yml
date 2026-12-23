@@ -2,7 +2,7 @@ name: 'CI'
 
 # Fast checks on every push to main and every pull request, all on Linux in under a minute: Python lint (the rules in
 # pyproject.toml: mistakes, not style), the lock file matches pyproject.toml, every module compiles, the page's scripts
-# parse, and the Terraform is formatted and valid (no cloud access: -backend=false). The map's data and the site itself
+# parse and their tests pass, and the Terraform is formatted and valid (no cloud access: -backend=false). The map's data and the site itself
 # are published by hand through the pipeline (README), never by this workflow.
 on:
   push:
@@ -46,6 +46,8 @@ jobs:
         with:
           persist-credentials: false
       - run: 'git ls-files -z ''web/*.js'' | xargs -0 -n1 node --check'
+      - name: 'Copy for AI text builders (tests/)'
+        run: 'node --test tests/*.test.js'
 
   terraform:
     name: 'Terraform: format and validate'

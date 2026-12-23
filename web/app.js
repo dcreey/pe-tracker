@@ -59,6 +59,8 @@ async function main() {
   meta.regions.forEach((r) => state.states.add(r.state));
   $("area-name").textContent = meta.regions.map((r) => r.name).join(" · ");
   $("data-meta").textContent = `Data built ${meta.built}. Source: CMS Provider Data. ${meta.unplaced} facilit${meta.unplaced === 1 ? "y" : "ies"} could not be placed on the map.${Object.keys(meta.excluded ?? {}).length ? ` ${Object.values(meta.excluded).reduce((a, b) => a + b, 0)} listings were removed because they are not dental or veterinary clinics (puppy sellers, labs, groomers and similar).` : ""}`;
+  $("ai-view").innerHTML = aiBoxHtml();
+  aiBind($("ai-view").querySelector(".ai-copy"));
   readHash();
   initMap();
   $("zip").addEventListener("input", (e) => { setZip(e.target.value, $("zip-dist").value, true); update(); });
@@ -223,6 +225,7 @@ function update() {
   renderList(detail, shown);
   updateMap(detail, shown, areas);
   writeHash();
+  aiViewRefresh(detail, counts, shown, hidden, areas);  // after writeHash, so the copied text carries this view's link
 }
 
 // --- Research benchmark: what published studies say, next to what we found ---
@@ -313,7 +316,7 @@ function renderList(detail, shown) {
     return;
   }
   // PE first, then possible PE, then by name, so the interesting rows are at the top.
-  const sorted = [...shown].sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
+  const sorted = sortShown(shown);
   $("results").innerHTML = owners + sorted.slice(0, LIST_LIMIT).map((r) => `
     <li><button type="button" data-id="${esc(r.id)}" data-z3="${esc(r.z3)}">
       <div class="r-name">${esc(r.name)}</div>
@@ -327,10 +330,7 @@ function renderList(detail, shown) {
 
 // Owners and chains whose name matches the search (the search box finds owners everywhere, even off-screen).
 function ownerSearchHtml() {
-  if (state.q.length < 3 || !state.owners || !Object.keys(state.owners).length) return "";
-  const toks = state.q.split(/\s+/);
-  const hits = Object.entries(state.owners).filter(([, o]) => toks.every((t) => o.name.toLowerCase().includes(t)))
-    .sort((a, b) => b[1].total - a[1].total).slice(0, 8);
+  const hits = ownerHits();
   if (!hits.length) return "";
   return `<li class="more"><b>Owners and chains matching “${esc(state.q)}”</b></li>` + hits.map(([e, o]) => `
     <li><button type="button" data-owner="${esc(e)}"><div class="r-name">${esc(o.name)}</div>
@@ -417,7 +417,8 @@ function openCard(r, fly) {
     <span class="badge" style="background:${STATUS_COLORS[r.status]}">${esc(statusLabel(r.status))}</span>${NEEDS_REVIEW.has(r.status) ? reviewTag : ""}
     <p class="evidence">${esc(r.evidence)}</p>
     <dl>${dl}</dl>${ownersHtml(r)}
-    <p class="report"><a href="${esc(REPORT_URL)}" target="_blank" rel="noopener">Report a mistake</a></p>`;
+    <p class="report"><a href="${esc(REPORT_URL)}" target="_blank" rel="noopener">Report a mistake</a></p>
+    ${aiBoxHtml()}`;
   // Filled in on click, so the page link includes this card's address in the URL.
   const report = $("card-body").querySelector(".report a");
   report.addEventListener("click", () => { report.href = reportUrl(r); });
@@ -426,6 +427,7 @@ function openCard(r, fly) {
   state.selectedZ3 = r.z3;
   if (!$("card").open) $("card").showModal();
   writeHash();
+  aiRefresh(aiBind($("card-body").querySelector(".ai-copy")), aiFacilityText(state.meta, state.owners, r, location.href));
   if (fly && state.map) state.map.jumpTo({ center: [r.lon, r.lat], zoom: Math.max(state.map.getZoom(), 12) });
 }
 
@@ -525,9 +527,8 @@ async function openOwner(e) {
     ? `<h3>Companies under ${esc(ent.name)}</h3><ul class="owners">${children.map(([c, v]) => `<li>${ownerLink(c, v.name)}</li>`).join("")}</ul>` : "";
   const up = ent.parent && state.owners[ent.parent]
     ? `<p class="note part-of">Part of ${ownerLink(ent.parent, state.owners[ent.parent].name)}</p>` : "";
-  const FLAG = { private_equity: "a private equity company", investment_firm: "an investment firm", reit: "a REIT", holding_company: "a holding company", management_company: "a management services company", chain_office: "a chain home office" };
   const flagNote = (ent.flags ?? []).length
-    ? `<p class="note">Reports to CMS that it is ${ent.flags.map((f) => FLAG[f]).join(", ")} (self-reported).</p>` : "";
+    ? `<p class="note">Reports to CMS that it is ${ent.flags.map((f) => OWNER_FLAGS[f]).join(", ")} (self-reported).</p>` : "";
   const natInd = Object.entries(ent.nat ?? {}).sort((a, b) => b[1] - a[1]);
   const natNote = natInd.length
     ? `<h3>Nationwide (CMS owner records)</h3><div class="stat-row">${natInd.map(([i, n]) => `${esc(industryLabel(i))} <b>${n}</b>`).join(" · ")}</div>` : "";
@@ -540,6 +541,7 @@ async function openOwner(e) {
     ${inds.map(([i, n]) => `<div class="ind-row"><span>${esc(industryLabel(i))}</span><b>${n}</b><span class="track"><i style="width:${(n / total) * 100}%;background:${color(i)}"></i></span></div>`).join("")}
     <h3>By ownership status</h3>${stat}
     <h3>Facilities</h3>
+    ${aiBoxHtml()}
     <ul class="fac-list">${fac.map((f) => `<li><button type="button" data-id="${esc(f.id)}" data-z3="${esc(f.z3)}"><i class="dot" style="background:${STATUS_COLORS[f.status]}"></i> ${esc(f.name)}<span class="sub"> ${esc(industryLabel(f.industry))} · ${esc(f.city)} · ${esc(statusLabel(f.status))}</span></button></li>`).join("")}</ul>`;
   $("owner-body").querySelectorAll(".owner-link").forEach((b) => b.addEventListener("click", () => openOwner(b.dataset.e)));
   $("owner-body").querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openFacility(b.dataset.id, b.dataset.z3, true)));
@@ -547,6 +549,7 @@ async function openOwner(e) {
   $("owner").scrollTop = 0;
   state.owner = e;
   writeHash();
+  aiRefresh(aiBind($("owner-body").querySelector(".ai-copy")), aiOwnerText(state.meta, state.owners, e, location.href));
 }
 
 // Plain-language status definitions for the "About this data" dialog (the labels and colors come from the data).
@@ -587,6 +590,268 @@ function initAbout() {
     const a = e.target.closest('a[href^="#about-"]');
     if (a) { e.preventDefault(); $(a.getAttribute("href").slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" }); }
   });
+}
+
+// ---- "Copy for AI": the current view, one facility or one owner as plain text to take to an AI chat ----
+// Built only from data the page has already loaded; the site sends nothing anywhere. The Ask links open the AI's own
+// site with the text as the prompt when the link stays short enough, otherwise with a short "I'll paste it" prompt
+// (and clicking copies the data first). Ownership wording is the site's own: labels from meta.json, the evidence
+// sentence as written, sponsorText(), VERDICTS and STATUS_DEFS, so a lead is never copied as a finding.
+// The builders below are pure (tests/ai-copy.test.js loads this file in Node).
+const AI_CHATS = [  // link formats tested Dec 2026; Gemini and Copilot ignore prompts in links
+  ["Claude", "https://claude.ai/new?q="],
+  ["ChatGPT", "https://chatgpt.com/?prompt="],
+  ["Grok", "https://grok.com/?q="],
+  ["Perplexity", "https://www.perplexity.ai/?q="],
+];
+const AI_URL_MAX = 6000;     // longer links get cut off or refused by some services
+const AI_TEXT_MAX = 20000;   // characters copied at most
+const AI_ROWS_MAX = 100;     // table rows copied at most
+const AI_SHORT = "I've copied some data from the Who Owns It? map (who-owns-it.usefulailab.org) and I'll paste it in my next message. Please wait for it, then answer only from that data and say when something isn't in it rather than guess.";
+const AI_INSTRUCT = "Answer only from this data. If something isn't in it, say so rather than guess. Keep \"possible\" and \"needs review\" leads as leads: they are not confirmed ownership.";
+const AI_CAVEATS = [
+  "“Private equity-backed” only appears where a person has verified the owner; “Possible PE” and “Possible chain or outside owner” are unreviewed leads, not findings. A flag is a reason to look closer, never a claim of wrongdoing.",
+  "“Independent” is the absence of evidence, not proof: a missing flag does not prove independence. Public records miss many hidden ownership structures, so the flagged share is a floor.",
+];
+const OWNER_FLAGS = { private_equity: "a private equity company", investment_firm: "an investment firm", reit: "a REIT", holding_company: "a holding company", management_company: "a management services company", chain_office: "a chain home office" };
+
+const aiCell = (v) => String(v ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|").trim() || "—";
+const aiNum = (n) => Number(n).toLocaleString("en-US");
+const aiShare = (part, whole) => (whole ? `${pct1((part / whole) * 100)}%` : "—");
+const aiOwnPct = (p) => `${Math.round(p * 10) / 10}%`;  // 51.0 -> 51%, 33.33 -> 33.3%
+const aiStatus = (meta, id) => `${meta.statuses.find((s) => s.id === id)?.label ?? id}${NEEDS_REVIEW.has(id) ? " (needs review: unreviewed lead)" : ""}`;
+const aiIndustry = (meta, id) => meta.industries.find((i) => i.id === id)?.label ?? id;
+const aiTable = (head, rows) => [`| ${head.join(" | ")} |`, `|${head.map(() => " --- ").join("|")}|`, ...rows.map((r) => `| ${r.map(aiCell).join(" | ")} |`)];
+
+// The Ask links for a text: the data itself when every link stays under AI_URL_MAX, else the short prompt.
+function aiLinks(text) {
+  const full = AI_CHATS.map(([name, base]) => ({ name, href: base + encodeURIComponent(text) }));
+  if (full.every((l) => l.href.length <= AI_URL_MAX)) return { inline: true, links: full };
+  return { inline: false, links: AI_CHATS.map(([name, base]) => ({ name, href: base + encodeURIComponent(AI_SHORT) })) };
+}
+
+// Status meanings (the About dialog's words) for the statuses that appear, the caveats, sources and the question.
+function aiFooter(meta, statusIds, industryIds, question) {
+  const present = meta.statuses.filter((s) => statusIds.has(s.id) && STATUS_DEFS[s.id]);
+  const sources = meta.industries.filter((i) => industryIds.has(i.id)).map((i) => `${i.label}: ${i.source}`);
+  return [
+    ...(present.length ? ["", "What the statuses mean (the site's definitions):", ...present.map((s) => `- ${s.label}: ${STATUS_DEFS[s.id]}`)] : []),
+    "", "Caveats:", ...AI_CAVEATS.map((c) => `- ${c}`),
+    "", `Sources: ${sources.join("; ")}${sources.length ? "; " : ""}our own curated list of known chains and sponsors. Data built ${meta.built} (rebuilt by hand, not live). Not legal, financial or medical advice.`,
+    "", `Suggested question: ${question}`, AI_INSTRUCT,
+  ];
+}
+
+// Head + table + rest, adding table rows until AI_ROWS_MAX or the AI_TEXT_MAX budget; says how many were left out.
+function aiCapped(head, tableHead, rows, rest, url, noun) {
+  const fixed = [...head, ...rest].join("\n").length + 400;  // 400: room for the header rows and the "first N of M" line
+  const lines = aiTable(tableHead, []);
+  let size = fixed + lines.join("\n").length, n = 0;
+  for (const r of rows.slice(0, AI_ROWS_MAX)) {
+    const line = aiTable(tableHead, [r])[2];
+    if (size + line.length + 1 > AI_TEXT_MAX) break;
+    lines.push(line); size += line.length + 1; n++;
+  }
+  const more = n < rows.length ? [`(Showing the first ${aiNum(n)} of ${aiNum(rows.length)} ${noun}. The full list is on the page: ${url})`] : [];
+  return [...head, ...(rows.length ? [...lines, ...more] : []), ...rest].join("\n");
+}
+
+// The search/filter view. v: { url, detail, industries, states (names), zip, dist, q, groups (labels or null = all),
+// reviewOnly, showClosed, center [lat, lon], zoom, counts {status: n}, rows (as listed), hidden, areas, onMap, ownerHits }.
+function aiViewText(meta, v) {
+  const inds = v.industries.map((i) => aiIndustry(meta, i));
+  const total = Object.values(v.counts).reduce((a, b) => a + b, 0);
+  const where = v.detail ? "in the current map view" : `across ${v.states.join(" and ")}`;
+  const filters = [
+    `Industry: ${inds.join(", ")}`, `States: ${v.states.join(", ")}`,
+    v.zip && `ZIP: ${v.zip.length < 5 ? `every ZIP starting ${v.zip}` : v.dist ? `${v.zip} and within ${v.dist} mi` : `${v.zip} only`}`,
+    v.q && `Search: "${v.q}"`,
+    `Ownership shown: ${v.groups ? v.groups.join(", ") : "all"}${v.reviewOnly ? " (only places that need review)" : ""}`,
+    `Places that may have closed or moved: ${v.showClosed ? "included" : `hidden${v.hidden ? ` (${aiNum(v.hidden)})` : ""}`}`,
+  ].filter(Boolean);
+  const head = [
+    `Who Owns It? (who-owns-it.usefulailab.org), a free map of who owns local care providers from public records: ownership of ${inds.join(", ").toLowerCase()} ${where}. View: ${v.url}`,
+    "", `Filters: ${filters.join(" · ")}`,
+    v.detail
+      ? `Map view centered on ${v.center[0].toFixed(3)}, ${v.center[1].toFixed(3)} at zoom ${v.zoom.toFixed(1)}: these are only the places on screen, not statewide totals.`
+      : `Zoomed out: counts for ${aiNum(v.areas)} ZIP areas (3-digit ZIP prefixes). The ZIP and search filters apply only when zoomed in; ${aiNum(v.onMap)} places match the ownership filter.`,
+    "", "Places by ownership status (matching the filters other than ownership):",
+    ...aiTable(["Status", "Places", "Share"], [
+      ...meta.statuses.filter((s) => v.counts[s.id]).map((s) => [aiStatus(meta, s.id), aiNum(v.counts[s.id]), aiShare(v.counts[s.id], total)]),
+      ["Total", aiNum(total), total ? "100%" : "—"],
+    ]),
+  ];
+  const owners = v.ownerHits?.length
+    ? ["", `Owners and chains whose name matches "${v.q}" (anywhere in the data):`, ...aiTable(["Owner or chain", "Facilities", "By industry"],
+      v.ownerHits.map((o) => [o.name, aiNum(o.total), Object.entries(o.industries).map(([i, n]) => `${aiIndustry(meta, i)} ${n}`).join(", ")]))]
+    : [];
+  const question = v.detail
+    ? "Which of these places are tied to a chain, private equity or an outside owner, and how strong is the evidence for each?"
+    : "How does ownership break down here, and what share is tied to chains or private equity versus still unreviewed?";
+  const rest = [...owners, ...aiFooter(meta, new Set(Object.keys(v.counts)), new Set(v.industries), question)];
+  if (!v.detail) return [...head, "", "Zoom in on the map to list individual places.", ...rest].join("\n");
+  const rows = v.rows.map((r) => [r.name, aiIndustry(meta, r.industry), r.city, r.zip, aiStatus(meta, r.status), r.confidence, r.parent, r.evidence]);
+  return aiCapped([...head, "", `Places shown (${aiNum(v.rows.length)}), in the site's order (private equity first, then possible PE, then by name). Evidence is the site's own sentence:`],
+    ["Name", "Industry", "City", "ZIP", "Ownership status", "Confidence", "Parent / chain", "Evidence"], rows, rest, v.url, "places");
+}
+
+// One facility (the card). owners: the owners.json entries (for parents, sponsors and reviews).
+function aiFacilityText(meta, owners, r, url) {
+  const ownerRows = [];
+  const seen = new Map();
+  for (const o of r.owners ?? []) {  // one row per owner, with every role it holds
+    const x = seen.get(o.e) ?? { o, roles: [], pct: null };
+    x.roles.push(ROLE[o.role] ?? o.role);
+    if (o.pct != null) x.pct = o.pct;
+    seen.set(o.e, x);
+  }
+  const note = (e) => {
+    const ent = owners[e];
+    if (!ent) return "";
+    return [ent.parent && owners[ent.parent] && `owned through / part of ${owners[ent.parent].name}`,
+      ent.review && VERDICTS[ent.review.verdict], !ent.review && ent.sponsor && sponsorText(ent.sponsor),
+      (ent.flags ?? []).length && `reports to CMS that it is ${ent.flags.map((f) => OWNER_FLAGS[f] ?? f).join(", ")} (self-reported)`].filter(Boolean).join("; ");
+  };
+  if (r.parent_e && owners[r.parent_e]) ownerRows.push([owners[r.parent_e].name, "Operator / parent", "", "", note(r.parent_e)]);
+  for (const { o, roles, pct } of seen.values()) {
+    if (o.e === r.parent_e) continue;
+    ownerRows.push([o.n, [...new Set(roles)].join(", "), pct != null ? aiOwnPct(pct) : "", o.since ?? "", note(o.e)]);
+  }
+  const facts = [
+    ["Industry", aiIndustry(meta, r.industry)],
+    ["Address", `${r.address}, ${r.city}, ${r.state} ${r.zip}`],
+    ["Ownership status", aiStatus(meta, r.status)],
+    ["Evidence (the site's own sentence)", r.evidence],
+    ["Our confidence", r.confidence],
+    r.parent && ["Parent / chain", r.parent],
+    r.pe_sponsor && ["PE sponsor", r.pe_sponsor],
+    r.size && ["Size", `${r.size} ${r.size_unit}`],
+    r.rating && ["CMS rating", `${r.rating} of 5 stars`],
+    r.profit_status && ["Profit status", r.profit_status],
+    r.geo_precision === "zip" && ["Map pin", "Approximate (ZIP centroid)"],
+    r.place_confidence != null && r.place_confidence < 0.5 && ["Listing", "Low-confidence listing (the business may have closed, moved or been renamed)"],
+    r.closure_note && ["May have closed or moved", r.closure_note],
+    r.site_note && ["Website note", r.site_note],
+    r.change_note && ["Recent change", r.change_note],
+    r.review_lead && ["Review lead", `Legal pages give a contact outside this practice's state: “${r.review_lead}”`],
+    r.website && ["Website", r.website + (r.website_source ? ` (inferred from ${r.website_source})` : "")],
+  ].filter(Boolean).map(([k, val]) => `- ${k}: ${String(val).replace(/\s+/g, " ").trim()}`);
+  return [
+    `Who Owns It? (who-owns-it.usefulailab.org), a free map of who owns local care providers from public records: the ownership record for ${r.name}. Page: ${url}`,
+    "", ...facts,
+    ...(ownerRows.length ? ["", "Owners and operators (organizations only; from CMS ownership filings where available):",
+      ...aiTable(["Owner or operator", "Role", "Share owned", "Since", "Notes"], ownerRows)] : []),
+    ...aiFooter(meta, new Set([r.status]), new Set([r.industry]), "Who appears to own or run this place, and how strong is the evidence?"),
+  ].join("\n");
+}
+
+// One owner or chain (the owner panel).
+function aiOwnerText(meta, owners, e, url) {
+  const ent = owners[e];
+  const rv = ent.review;
+  const kids = (ent.children ?? []).filter((c) => owners[c]);
+  const nat = Object.entries(ent.nat ?? {}).sort((a, b) => b[1] - a[1]);
+  const opt = (cond, line) => (cond ? [line] : []);
+  const head = [
+    `Who Owns It? (who-owns-it.usefulailab.org), a free map of who owns local care providers from public records: the profile of ${ent.name}. Page: ${url}`,
+    "", `- Kind: ${ent.kind === "owner" ? "Owner named in CMS ownership filings" : "Operator / chain"} · ${aiNum(ent.total)} ${ent.total === 1 ? "facility" : "facilities"} in the data (states loaded: ${meta.regions.map((x) => x.name).join(", ")})`,
+    ...opt(ent.parent && owners[ent.parent], () => `- Part of: ${owners[ent.parent].name}`),
+    ...opt(rv, () => `- ${VERDICTS[rv.verdict] ?? "Reviewed"}: ${String(rv.summary ?? "").replace(/\s+/g, " ").trim()} Reviewed ${rv.date ?? ""}. Based on press releases and public filings, so a later sale may not be reflected.${(rv.sources ?? []).length ? ` Sources: ${rv.sources.map((s) => `${s.title} (${s.url})`).join("; ")}` : ""}`),
+    ...opt((ent.flags ?? []).length, () => `- Reports to CMS that it is ${ent.flags.map((f) => OWNER_FLAGS[f] ?? f).join(", ")} (self-reported).`),
+    ...opt(ent.sponsor && !rv, () => `- ${sponsorText(ent.sponsor)}`),
+    ...opt(ent.national && ent.national > ent.total, () => `- CMS lists ${aiNum(ent.national)} facilities in this chain nationwide; the counts here cover only the states loaded.`),
+    ...opt(nat.length, () => `- Nationwide (CMS owner records): ${nat.map(([i, n]) => `${aiIndustry(meta, i)} ${n}`).join(", ")}`),
+    ...opt(kids.length, () => `- Companies under it: ${kids.map((c) => owners[c].name).join("; ")}`),
+    "", "Facilities by ownership status:",
+    ...aiTable(["Status", "Facilities", "Share"], meta.statuses.filter((s) => ent.statuses[s.id]).map((s) => [aiStatus(meta, s.id), aiNum(ent.statuses[s.id]), aiShare(ent.statuses[s.id], ent.total)])),
+    "", `By industry: ${Object.entries(ent.industries).sort((a, b) => b[1] - a[1]).map(([i, n]) => `${aiIndustry(meta, i)} ${n}`).join(", ")}`,
+    "", "Facilities (open one on the site for its evidence):",
+  ].map((l) => (typeof l === "function" ? l() : l));
+  const facs = (ent.facs ?? []).map(([, name, industry, city, status]) => ({ name, industry, city, status }))
+    .sort((a, b) => a.industry.localeCompare(b.industry) || a.name.localeCompare(b.name));
+  const rows = facs.map((f) => [f.name, aiIndustry(meta, f.industry), f.city, aiStatus(meta, f.status)]);
+  const question = "What does this owner run here, and what in the data supports calling it private equity, a chain, or neither?";
+  return aiCapped(head, ["Facility", "Industry", "City", "Ownership status"], rows,
+    aiFooter(meta, new Set(Object.keys(ent.statuses)), new Set(Object.keys(ent.industries)), question), url, "facilities");
+}
+
+// --- the row of buttons (page only) ---
+function aiBoxHtml() {
+  return `<div class="ai-copy">
+    <div class="ai-row"><button type="button" class="ai-copy-btn">Copy for AI</button>${AI_CHATS.map(([n]) => `<a class="ai-ask" data-chat="${esc(n)}" href="${esc(AI_CHATS.find((c) => c[0] === n)[1])}" target="_blank" rel="noopener noreferrer">Ask ${esc(n)}</a>`).join("")}
+      <span class="ai-status" role="status" aria-live="polite"></span></div>
+    <p class="ai-note">Opens the AI's own site, where its terms apply. <span class="ai-mode"></span></p>
+    <details class="ai-details"><summary>See what's copied</summary><pre class="ai-pre"></pre></details>
+  </div>`;
+}
+
+function aiCopy(box, text) {
+  const status = box.querySelector(".ai-status");
+  const done = (ok) => {
+    status.textContent = ok ? "Copied" : "Couldn't copy: open “See what's copied” and copy it by hand.";
+    clearTimeout(box._aiTimer);
+    box._aiTimer = setTimeout(() => { status.textContent = ""; }, ok ? 2000 : 6000);
+  };
+  const fallback = () => {  // inside the box, so it works in a modal dialog too
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    box.append(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    ta.remove();
+    done(ok);
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => done(true), fallback);
+  else fallback();
+}
+
+// Wire a box once; aiRefresh() then sets its text, links and preview.
+function aiBind(box) {
+  box.querySelector(".ai-copy-btn").addEventListener("click", () => aiCopy(box, box._aiText ?? ""));
+  box.querySelectorAll(".ai-ask").forEach((a) => a.addEventListener("click", () => { if (!box._aiInline) aiCopy(box, box._aiText ?? ""); }));
+  return box;
+}
+
+function aiRefresh(box, text) {
+  if (!box || box._aiText === text) return;
+  box._aiText = text;
+  const { inline, links } = aiLinks(text);
+  box._aiInline = inline;
+  box.querySelectorAll(".ai-ask").forEach((a) => { a.href = links.find((l) => l.name === a.dataset.chat).href; });
+  box.querySelector(".ai-mode").textContent = inline
+    ? "The Ask links carry this data in the link."
+    : "Too long for a link: Ask copies the data first, then paste it into the chat.";
+  box.querySelector(".ai-pre").textContent = text;
+}
+
+// Owners and chains whose name matches the search (shared by the list and the copied text).
+function ownerHits() {
+  if (state.q.length < 3 || !state.owners || !Object.keys(state.owners).length) return [];
+  const toks = state.q.split(/\s+/);
+  return Object.entries(state.owners).filter(([, o]) => toks.every((t) => o.name.toLowerCase().includes(t)))
+    .sort((a, b) => b[1].total - a[1].total).slice(0, 8);
+}
+
+const sortShown = (rows) => [...rows].sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
+
+function aiViewRefresh(detail, counts, shown, hidden, areas) {
+  const box = $("ai-view")?.querySelector(".ai-copy");
+  if (!box || !state.meta) return;
+  const allGroups = GROUPS.filter((g) => g.members.some((m) => state.meta.statuses.some((s) => s.id === m)));
+  const gsel = allGroups.filter((g) => g.members.some((m) => state.statuses.has(m)));
+  const c = state.map?.getCenter();
+  aiRefresh(box, aiViewText(state.meta, {
+    url: location.href, detail,
+    industries: [...state.industries],
+    states: state.meta.regions.filter((r) => state.states.has(r.state)).map((r) => r.name),
+    zip: state.zip, dist: state.dist, q: state.q,
+    groups: gsel.length === allGroups.length ? null : gsel.map((g) => g.label),
+    reviewOnly: state.reviewOnly, showClosed: state.showClosed,
+    center: c ? [c.lat, c.lng] : [0, 0], zoom: state.map?.getZoom() ?? 0,
+    counts, rows: detail ? sortShown(shown) : [], hidden,
+    areas: areas.length, onMap: areas.reduce((a, r) => a + r.n, 0),
+    ownerHits: ownerHits().map(([, o]) => o),
+  }));
 }
 
 const geojson = (rows) => ({
@@ -825,7 +1090,7 @@ function readHash() {
   update();
 }
 
-window.addEventListener("hashchange", () => {  // a pasted/edited link or back-forward in the same tab
+if (typeof window !== "undefined") window.addEventListener("hashchange", () => {  // a pasted/edited link or back-forward in the same tab
   if (!state.meta || location.hash === state.lastHash) return;
   const p = urlParams();
   applyFilters(p);
@@ -833,4 +1098,7 @@ window.addEventListener("hashchange", () => {  // a pasted/edited link or back-f
   applySelection(p);
 });
 
-main().catch((e) => { $("summary").textContent = `Could not load data: ${e.message}`; });
+if (typeof window !== "undefined") main().catch((e) => { $("summary").textContent = `Could not load data: ${e.message}`; });
+
+// Node (tests/ai-copy.test.js): the pure text builders.
+if (typeof module !== "undefined") module.exports = { aiLinks, aiViewText, aiFacilityText, aiOwnerText, AI_URL_MAX, AI_TEXT_MAX, AI_ROWS_MAX, AI_SHORT };
