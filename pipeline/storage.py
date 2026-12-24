@@ -7,6 +7,8 @@ Uses `gcloud storage rsync`: incremental and parallel. Bucket names come from co
 """
 
 import hashlib
+import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -94,13 +96,32 @@ def push() -> None:
             _rsync(str(t.local), t.remote, t.push_flags)
 
 
+SITE = "https://who-owns-it.usefulailab.org"
+
+
+def sitemap_xml(built: str) -> str:
+    """sitemap.xml for the site. Every view (filters, search, a selected business or owner) is state in the one
+    page's URL, not a page of its own, so the home page is the only URL; its lastmod is the data's build date."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", built):
+        raise SystemExit(f"push refused: meta.json 'built' is not a date: {built!r}")
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            f"  <url><loc>{SITE}/</loc><lastmod>{built}</lastmod></url>\n"
+            "</urlset>\n")
+
+
 def stamped_web() -> Path:
     """A temporary copy of web/ whose index.html loads `app.js?v=<content hash>` and `styles.css?v=<content hash>`.
     nginx caches any ?v= request for a year and the page itself for 60 seconds (web/_config/nginx.conf), so a push
     reaches visitors within a minute without purging the CDN, and a page never runs another version's script.
-    The caller removes the copy."""
+    It also writes sitemap.xml with the data's build date (meta.json) as lastmod. The caller removes the copy."""
+    meta = paths.OUT / "data" / "meta.json"
+    if not meta.exists():
+        raise SystemExit("push refused: data/out/data/meta.json is missing (run `pipeline build` first)")
+    built = json.loads(meta.read_text())["built"]
     out = Path(tempfile.mkdtemp(prefix="web-"))
     shutil.copytree(paths.ROOT / "web", out, dirs_exist_ok=True)
+    (out / "sitemap.xml").write_text(sitemap_xml(built))
     page = out / "index.html"
     html = page.read_text()
     for name in ("app.js", "styles.css"):

@@ -19,6 +19,10 @@ Static JSON split by area (about 50 KB on first load):
 - [meta.json](https://who-owns-it.usefulailab.org/data/meta.json): site metadata.
 - [basemap/usa.json](https://who-owns-it.usefulailab.org/basemap/usa.json): self-hosted vector tile manifest (no third-party map service).
 
+## Sitemap
+
+- [sitemap.xml](https://who-owns-it.usefulailab.org/sitemap.xml): lists the one page. Searches, filters, businesses and owners are views of it, kept in the URL, not separate pages. Its lastmod is the data's build date.
+
 ## Public sources
 
 - CMS Provider Data: nursing homes (organization ownership: role, %, start date), dialysis, hospice, home health.
