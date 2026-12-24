@@ -1,0 +1,22 @@
+# Manual refreshes for Who Owns It? (lab rule 35). Read weekly by tools/refreshes.mjs in useful-ai-lab.
+
+- id: data-update
+  what: "Data update: hand-download the Illinois business files and NPI archive, run the pipeline, review new PE matches, push"
+  why_manual: "apps.ilsos.gov refuses scripts (docs/ilsos.md), the NPPES archive is a 1.2 GB download unpacked by hand, curated PE matches need human review, and publishing costs money (CDN refill)"
+  note: "Quarterly while in beta; refresh monthly once the project is funded."
+  schedule: { months: [1, 4, 7, 10], day: 5 }
+  lead_days: 14
+  who: owner+agent
+  agent_prompt: "In ~/dev/pe-tracker, on the owner's Mac (not a cloud VM): check that the owner has put fresh Illinois Secretary of State bulk files in data/raw/ilsos/ (docs/ilsos.md) and the current NPPES archive in data/raw/nppes/ (README, 'NPI registry'). Estimate the push's cloud cost per lab rule 27 (bytes, objects, CDN refill at about $0.12/GB, docs/costs.md) and stop to ask the owner if it is over $1. Run `mise exec -- uv run pipeline all` with the scrape at `--limit 0`, review new owner-to-PE matches against config/pe_firms.yaml (list new candidates for the owner rather than adding them unchecked), run the tests (`mise exec -- uv run pytest`), and push to the bucket (`pipeline push`) only with the owner's go-ahead. Quarterly while in beta; refresh monthly once the project is funded. Commit, don't push to git."
+  steps:
+    - "Quarterly while in beta; refresh monthly once the project is funded."
+    - "Owner: download the ILSOS bulk files by hand into data/raw/ilsos/ (docs/ilsos.md)"
+    - "Owner: download and unpack the NPPES monthly archive into data/raw/nppes/, delete the unpacked CSV after"
+    - "Estimate the cost (rule 27); owner approves above $1"
+    - "mise exec -- uv run pipeline all (on the owner's Mac)"
+    - "Review new PE matches and possible_parent candidates; update config/pe_firms.yaml"
+    - "mise exec -- uv run pipeline push"
+  done_when: { issue: closed }
+  est_time: "about 2 days of machine time, 2 h of a person's"
+  est_cost: "about $1 a run (CDN refill billed by Google); no VM when run on the Mac; owner approves (rule 27)"
+  confirm: "Nothing tracked in the repo changes on every run (data/ isn't committed), so this closes with its refresh issue; with no closed issue yet the tracker shows it as 'no record'"
