@@ -28,6 +28,10 @@ It covers running costs, AI, and the one-time cost of finishing the build with A
 
 Most of the money is checking, not hosting. Gathering, storing and serving the data is about $10 a month. The AI double-check and owner research are most of the rest.
 
+## While in beta (until funded)
+
+The data is refreshed **4 times a year** (January, April, July, October), on the owner's Mac rather than the cloud machine. Hosting then costs about **$16 a year** (storage about $12, CDN refills about $4). The AI checking above is part of the funded plan, with monthly refreshes; switch to it once the project is funded. The reminder is in `refresh.yml`.
+
 ## Building the rest (one time)
 
 Measured from git history and the Claude Code session logs for this repo:
