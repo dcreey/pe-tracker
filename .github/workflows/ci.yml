@@ -38,7 +38,7 @@ jobs:
         run: 'uv run --frozen python -m compileall -q pipeline'
 
   web:
-    name: 'Page scripts parse'
+    name: 'Unit tests (page scripts)'
     runs-on: 'ubuntu-latest'
     timeout-minutes: 5
     steps:
