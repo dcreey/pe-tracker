@@ -111,7 +111,7 @@ The Medical Cost Map costs more to process and serve, because of billions of row
 - **Later months:** newly found owners.
 - Only reviewed entries can label a business private-equity owned (see CLAUDE.md). The AI research speeds up that review; it doesn't replace it.
 
-**Margin for error: $436.** 25% on the subtotal. It covers the estimate being off (only Illinois and Ohio have been run, the website checking hasn't been timed at national scale, and the AI checking hasn't been tried at all), as well as re-runs and busy months.
+**Margin for error: $427.** 25% on the subtotal. It covers the estimate being off (only Illinois and Ohio have been run, the website checking hasn't been timed at national scale, and the AI checking hasn't been tried at all), as well as re-runs and busy months.
 
 The pilot rule is still free tools only (see CLAUDE.md). The AI lines are for after the free method has been checked by hand on the Illinois sample.
 
