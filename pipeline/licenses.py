@@ -10,7 +10,7 @@ from datetime import datetime
 import httpx
 import polars as pl
 
-from . import paths
+from . import dates, paths
 
 URL = "https://data.illinois.gov/resource/pzzh-kp68.json"
 WHERE = "description in('LICENSED DENTIST','LICENSED SPECIALIST IN DENTISTRY','LICENSED VETERINARIAN')"
@@ -37,6 +37,7 @@ def fetch(force: bool = False) -> None:
         if len(b) < 50000:
             break
     pl.DataFrame(rows).write_parquet(out)
+    dates.record("il_licenses", "IL")
     print(f"  {len(rows)} Illinois license records saved")
 
 

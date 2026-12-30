@@ -12,7 +12,7 @@ to know that a facility *has* owner records).
 import httpx
 import polars as pl
 
-from . import paths
+from . import dates, paths
 from .names import slug
 
 API = "https://data.cms.gov/data-api/v1/dataset/{uuid}/data"
@@ -74,6 +74,7 @@ def owners(industry: str, force: bool = False) -> pl.DataFrame:
     df = pl.DataFrame(out, schema=schema)
     df.write_parquet(cache)
     pl.DataFrame({"enrollment_id": sorted(with_owners)}).write_parquet(ids_cache)
+    dates.record(f"owners_{industry}", "US")  # the API doesn't say which release it serves
     return df
 
 

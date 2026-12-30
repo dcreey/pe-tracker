@@ -173,3 +173,6 @@ h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing
 .ai-note { margin: 4px 0 2px; color: var(--muted); font-size: 12px; }
 .ai-details summary { cursor: pointer; color: var(--accent); font-size: 12px; }
 .ai-pre { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+
+/* The date of an entry, on its own line under it */
+.when { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }

@@ -118,3 +118,87 @@ test("Ask links: data in the link only under the URL limit", () => {
     assert.ok(l.href.endsWith(encodeURIComponent(ai.AI_SHORT)));
   }
 });
+
+// Lab rule 38: every kind of entry shows its own date, on the page and in the copied text, and one with no date says so.
+test("every entry shows its date", (t) => {
+  const dated = { ...meta, dates: {
+    sources: {
+      cms_nursing_home: { as_of: "2026-08-01", copied: { IL: "2026-10-01", OH: "2026-10-04" } },
+      owners_nursing_home: { as_of: null, copied: { US: "2026-10-02" } }, owners_hospice: { as_of: "2026-07-17", copied: { US: "2026-10-02" } },
+      cms_hospice: { as_of: null, copied: { IL: "2026-10-01" } }, cms_dialysis: { as_of: null, copied: { IL: "2026-10-01" } },
+      overture: { as_of: "2026-09-23", copied: { IL: "2026-10-02", OH: "2026-10-04" } }, npi: { as_of: "2026-09-13", copied: { US: "2026-10-02" } },
+      website: { as_of: null, copied: { IL: "2026-10-02", OH: "2026-10-04" } }, il_licenses: { as_of: null, copied: { IL: "2026-10-05" } },
+    },
+    chains: { "big-smiles": { name: "Big Smiles", reviewed: "2026-10-05" }, "new-smiles": { name: "New Smiles", reviewed: null } },
+    archived: { "dentist:40": "2015-03-02", "dentist:41": "" },
+  } };
+  const before = { meta: ai.state.meta, owners: ai.state.owners, overview: ai.state.overview };
+  t.after(() => Object.assign(ai.state, before));
+  ai.state.meta = dated;
+  ai.state.overview = { 627: { n: [["dentist", "pe", 0, "IL", 9]] }, 432: { n: [["dentist", "pe", 0, "OH", 9]] } };
+
+  const checked = "Checked 3 website page(s): no known chain or owner named.";
+  const cases = [  // a place, and the date it must show
+    [row(1, { evidence: checked }), "Updated Oct 2, 2026 (practice website)"],
+    [row(2, { evidence: checked, state: "OH" }), "Updated Oct 4, 2026 (practice website)"],
+    [row(3, { evidence: checked, read_on: "2027-01-31" }), "Updated Jan 31, 2027 (practice website)"],
+    [row(40, { evidence: checked }), "Updated Oct 2, 2026 (Internet Archive copy of its website, saved Mar 2, 2015)"],
+    [row(41, { evidence: checked }), "Updated Oct 2, 2026 (Internet Archive copy of its website, saved on an unknown date)"],
+    [row(5, { evidence: "No website. Registry record (NPI 1) shows a stand-alone practice" }), "Updated Oct 2, 2026 (NPI registry dated Sep 13, 2026)"],
+    [row(6, { status: "pe", parent: "Big Smiles", evidence: "Website text “x” matches Big Smiles, owned by Fund" }), "Chain reviewed Oct 5, 2026 · Updated Oct 2, 2026 (practice website)"],
+    [row(7, { status: "corporate", parent: "New Smiles", evidence: "CMS/source name “x” matches the New Smiles chain" }), "Chain not reviewed yet · Updated Oct 2, 2026 (Overture Maps listing dated Sep 23, 2026)"],
+    // A lead passed on from a neighbor names a reviewed chain, but nobody reviewed this place's link to it.
+    [row(8, { status: "possible_parent", parent: "Big Smiles", evidence: "Same street address as “Y”, which is flagged (pe: Website text “x” matches Big Smiles); inherited, unreviewed" }), "Updated Oct 2, 2026 (Overture Maps listing dated Sep 23, 2026; practice website)"],
+    [row(9, { status: "local_group", evidence: "2 locations that share a website are all in Peoria: a local group, with no sign of an outside owner. (Shares the website a.com with 1 other location)" }), "Updated Oct 2, 2026 (Overture Maps listing dated Sep 23, 2026; practice website)"],
+    [row(10, { industry: "nursing_home", evidence: "No chain affiliation in CMS data" }), "Updated Oct 1, 2026 (CMS nursing home file dated Aug 1, 2026)"],
+    [row(11, { industry: "hospice", evidence: "CMS owner records show no organization" }), "Updated Oct 2, 2026 (CMS hospice owner records dated Jul 17, 2026)"],
+    [row(12, { industry: "dialysis", evidence: "No chain affiliation in CMS data" }), "Updated Oct 1, 2026 (CMS dialysis list)"],
+    [row(13, { status: "unknown", evidence: "Ownership unknown: no website listed" }), "Not checked yet"],
+    [row(14, { status: "unknown", evidence: "Ownership unknown: no website listed", closure_note: "Listed under A B, whose Illinois license is not renewed" }), "Not checked yet · closing: updated Oct 5, 2026 (Illinois license records)"],
+    [row(15, { evidence: "A sentence we don't know" }), "Not checked yet"],
+  ];
+  const url = "https://who-owns-it.usefulailab.org/";
+  const copied = ai.aiViewText(dated, view({ rows: cases.map(([r]) => r) }));
+  for (const [r, want] of cases) {
+    assert.equal(ai.placeDate(dated, r), want);
+    assert.ok(ai.placeRowHtml(r).includes(`<span class="when">${want}</span>`), `list row ${r.id}`);
+    assert.ok(ai.aiFacilityText(dated, {}, r, url).includes(`- Date of this ownership information: ${want}\n`), `copied place ${r.id}`);
+    assert.ok(copied.split("\n").some((l) => l.startsWith(`| ${r.name} |`) && l.endsWith(`| ${want} |`)), `copied list row ${r.id}`);
+  }
+
+  // Owners and chains: the search list, a place's owners, the panel's facilities, and the copied text.
+  const facs = [["dentist:90", "Smile A", "dentist", "Springfield", "pe", 0, 0, "627"], ["dentist:91", "Smile B", "dentist", "Columbus", "pe", 0, 0, "432"]];
+  const chain = (extra) => ({ kind: "chain", total: 2, industries: { dentist: 2 }, statuses: { pe: 2 }, facs, ...extra });
+  const owners = {
+    "big-smiles": chain({ name: "Big Smiles", children: ["kid"], review: { verdict: "pe", summary: "Bought.", date: "2026-10-05", sources: [] } }),
+    "new-smiles": chain({ name: "New Smiles" }),
+    kid: { name: "Kid LLC", kind: "owner", parent: "big-smiles", total: 1, industries: { nursing_home: 1 }, statuses: { corporate: 1 }, facs: [["nursing_home:1", "Home", "nursing_home", "Springfield", "corporate", 0, 0, "627"]] },
+    bare: { name: "Bare", kind: "chain", total: 1, industries: { dentist: 1 }, statuses: { unknown: 1 }, facs: [["dentist:92", "Smile C", "dentist", "Peoria", "unknown", 0, 0, "627"]] },
+  };
+  ai.state.owners = owners;
+  const sources = "Updated Oct 2–4, 2026 (Overture Maps listing dated Sep 23, 2026 or practice website)";
+  const kid = "Updated Oct 1, 2026 (CMS nursing home file dated Aug 1, 2026); Oct 2, 2026 (CMS nursing home owner records)";
+  for (const [e, want] of [["big-smiles", `Reviewed Oct 5, 2026 · ${sources}`], ["new-smiles", `Not reviewed yet · ${sources}`], ["kid", kid], ["bare", "Not checked yet"]]) {
+    assert.equal(ai.ownerDate(dated, e, owners[e]), want);
+    assert.ok(ai.ownerRowHtml([e, owners[e]]).includes(`<span class="when">${want}</span>`));
+    assert.ok(ai.aiOwnerText(dated, owners, e, url).includes(`- Date of this information: ${want}\n`));
+  }
+  const text = ai.aiOwnerText(dated, owners, "big-smiles", url);
+  assert.ok(text.includes(`Kid LLC (${kid})`));
+  assert.match(text, /\| Smile A \|.*\| Updated Oct 2, 2026 \(Overture Maps listing dated Sep 23, 2026 or practice website\) \|/);
+  assert.match(text, /\| Smile B \|.*\| Updated Oct 4, 2026 /);
+  assert.match(ai.listedPlaceHtml({ id: "dentist:92", name: "Smile C", industry: "dentist", city: "Peoria", status: "unknown", z3: "627" }), /<span class="when">Not checked yet<\/span>/);
+  assert.match(ai.reviewBlock({ verdict: "pe", summary: "x" }), /Not checked yet/);
+  const home = row(20, { industry: "nursing_home", status: "corporate", evidence: "Part of the X chain per CMS", parent_e: "big-smiles",
+    owners: [{ n: "Kid LLC", e: "kid", role: "owner", pct: 100, since: "2010" }, { n: "Lone LLC", e: "", role: "manager", pct: null, since: "" }] });
+  assert.equal(ai.ownersHtml(home).match(/class="when"/g).length, 3);  // the chain and both owners
+  assert.match(ai.aiFacilityText(dated, owners, home, url), /\| Lone LLC \|.*\| Updated Oct 1, 2026 \(CMS nursing home file/);
+  const hits = ai.aiViewText(dated, view({ q: "big", ownerHits: [{ ...owners["big-smiles"], date: ai.ownerDate(dated, "big-smiles", owners["big-smiles"]) }, owners.bare] }));
+  assert.match(hits, /\| Big Smiles \| 2 \| Dentists 2 \| Reviewed Oct 5, 2026 · Updated/);
+  assert.match(hits, /\| Bare \| 1 \| Dentists 1 \| Not checked yet \|/);
+  assert.match(ai.sourceRowsHtml(dated), /<td>CMS nursing home file<\/td><td>Illinois Oct 1, 2026; Ohio Oct 4, 2026<\/td><td>Aug 1, 2026<\/td>/);
+
+  // Data built before dates existed: nothing borrows the build date.
+  assert.equal(ai.placeDate(meta, cases[0][0]), "Not checked yet");
+  assert.equal(ai.ownerDate(meta, "new-smiles", owners["new-smiles"]), "Not checked yet");
+});

@@ -24,6 +24,7 @@ FIRMS = [
     {"match": "brightmolar", "parent": "BrightMolar Dental Partners", "sponsor": "Example Sponsor One", "reviewed": True,
      "review": {"verdict": "pe", "date": "2026-01-01", "summary": "Invented.", "sources": []}},
     {"match": "pawsworth", "parent": "Pawsworth Vets", "sponsor": "Example Sponsor Two", "reviewed": False},
+    {"match": "bright molar", "parent": "BrightMolar Dental Partners"},  # the same chain again, as config/pe_firms.yaml does
 ]
 
 # ---- CMS provider data (nursing homes, dialysis, hospice, home health) ----

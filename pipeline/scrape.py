@@ -16,6 +16,7 @@ import random
 import re
 import urllib.robotparser
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
 
@@ -155,7 +156,8 @@ def scrape_site(site_id: str, website: str, renderer=None) -> dict:
     url = website if website.startswith("http") else f"https://{website}"
     out = {"v": 4, "id": site_id, "website": website, "status": "failed", "pages": [], "signals": [],
            "link_domains": [], "coverage": dict.fromkeys(KINDS, False), "thin": False, "wayback": None,
-           "rendered": renderer is not None, "texts": [], "leads": [], "change_signals": [], "final_host": ""}
+           "rendered": renderer is not None, "texts": [], "leads": [], "change_signals": [], "final_host": "",
+           "read_on": date.today().isoformat()}
     robots: dict = {}
     with httpx.Client(headers={"User-Agent": UA}, follow_redirects=True) as client:
         if not _allowed(client, url, robots):
@@ -377,11 +379,11 @@ def run(region: Region, limit: int = 100, seed: int = 7, workers: int = 24, indu
           "pages": len(r["pages"]), "has_privacy": r["coverage"]["privacy"], "has_terms": r["coverage"]["terms"],
           "has_about": r["coverage"]["about"], "thin": r["thin"], "wayback": r["wayback"], "rendered": r.get("rendered", False),
           "leads": r["leads"], "change_signals": r["change_signals"], "final_host": r["final_host"],
-          "home_url": r["pages"][0]["url"] if r["pages"] else ""} for r in results],
+          "home_url": r["pages"][0]["url"] if r["pages"] else "", "read_on": r.get("read_on")} for r in results],
         schema={"id": pl.String, "scrape_status": pl.String, "signals": pl.List(pl.String), "link_domains": pl.List(pl.String),
                 "pages": pl.Int64, "has_privacy": pl.Boolean, "has_terms": pl.Boolean, "has_about": pl.Boolean,
                 "thin": pl.Boolean, "wayback": pl.String, "rendered": pl.Boolean, "leads": pl.List(pl.String),
-                "change_signals": pl.List(pl.String), "final_host": pl.String, "home_url": pl.String},
+                "change_signals": pl.List(pl.String), "final_host": pl.String, "home_url": pl.String, "read_on": pl.String},
     ).write_parquet(region.staged / "web_signals.parquet")
     # Legal/about page text, so owners can be matched against any list later without re-fetching.
     pl.DataFrame(

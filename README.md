@@ -24,6 +24,9 @@ Config:
 - `config/regions/*.yaml`: a region (state + initial map view). Add one and pass `--region`.
 - `config/industries.yaml`: every industry the site filters by. `active` ones have a pipeline source; `planned` ones show as "soon" in the UI.
 - `config/pe_firms.yaml`: curated owner-name → PE sponsor matches (needs human review), plus the weak "possible PE" name heuristics and exclusions.
+- `config/source_dates.json`: when each source was last copied, and the date the source gives its own file. The download steps write it; commit it after a refresh.
+
+**Dates (lab rule 38).** Every place, owner and chain shows its own date: "Updated" (the day a script copied the source, named beside it) and, for a known chain, "Reviewed" (`review.date` in `pe_firms.yaml`); with neither, "Not checked yet". `build` puts the dates in `meta.json` (`dates`; `pipeline/dates.py`) and `web/app.js` works out each entry's from its evidence sentence. `pipeline dates` refreshes only that part of an already built `meta.json`; use it only when nothing was downloaded since the build. `push` refuses data without dates.
 
 Adding an industry = a loader in `pipeline/cms.py` (or a new source module) that returns rows in the facility schema, an entry in `industries.yaml`, and any matching rules in `pe_firms.yaml`. The classifier, build step and UI are industry-agnostic.
 

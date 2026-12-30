@@ -77,8 +77,16 @@ def size_gate() -> None:
         raise SystemExit(f"push refused: site files over {MAX_FILE // 2**20} MiB (split them; see basemap.py):\n  " + "\n  ".join(big))
 
 
+def dates_gate() -> None:
+    """Refuse to publish data without the dates every entry shows (lab rule 38)."""
+    meta = paths.OUT / "data" / "meta.json"
+    if meta.exists() and "dates" not in json.loads(meta.read_text()):
+        raise SystemExit("push refused: data/out/data/meta.json has no dates (run `pipeline dates` first)")
+
+
 def push() -> None:
     size_gate()
+    dates_gate()
     for t in trees():
         if not (t.local.exists() and any(t.local.iterdir())):
             continue

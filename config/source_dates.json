@@ -1,0 +1,16 @@
+{
+ "about": "When each source was last copied, per state (US = one national file), and the date the source gives its own file (as_of; null = it gives none). The download steps write this file; pipeline/dates.py puts it in meta.json, and every place, owner and chain on the site shows its date from it. The first dates were taken once, on December 30, 2026, from the download times of the raw files. Hospice and home health owner records: compared row by row with CMS's July 17, 2026 files, no differences. Nursing home owner records match no release CMS still lists, so their own date stays null. Websites: the first full read; places read later carry their own date (read_on).",
+ "sources": {
+  "cms_nursing_home": {"as_of": "2026-08-01", "copied": {"IL": "2026-10-01", "OH": "2026-10-04"}},
+  "cms_dialysis": {"as_of": null, "copied": {"IL": "2026-10-01", "OH": "2026-10-04"}},
+  "cms_hospice": {"as_of": null, "copied": {"IL": "2026-10-01", "OH": "2026-10-04"}},
+  "cms_home_health": {"as_of": null, "copied": {"IL": "2026-10-01", "OH": "2026-10-04"}},
+  "owners_nursing_home": {"as_of": null, "copied": {"US": "2026-10-02"}},
+  "owners_hospice": {"as_of": "2026-07-17", "copied": {"US": "2026-10-02"}},
+  "owners_home_health": {"as_of": "2026-07-17", "copied": {"US": "2026-10-02"}},
+  "overture": {"as_of": "2026-09-23", "copied": {"IL": "2026-10-02", "OH": "2026-10-04"}},
+  "npi": {"as_of": "2026-09-13", "copied": {"US": "2026-10-02"}},
+  "website": {"as_of": null, "copied": {"IL": "2026-10-02", "OH": "2026-10-04"}},
+  "il_licenses": {"as_of": null, "copied": {"IL": "2026-10-05"}}
+ }
+}

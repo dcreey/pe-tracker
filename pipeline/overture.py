@@ -11,7 +11,7 @@ import duckdb
 import httpx
 import polars as pl
 
-from . import paths
+from . import dates, paths
 from .cms import _clean
 from .region import Region
 
@@ -69,6 +69,7 @@ def fetch(region: Region, force: bool = False) -> pl.DataFrame:
           and coalesce(operating_status, 'open') not in ('permanently_closed', 'temporarily_closed', 'closed')
     """).pl()
     df.write_parquet(cache)
+    dates.record("overture", region.state, release[:10])
     return df
 
 

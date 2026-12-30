@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta
 import httpx
 import polars as pl
 
-from . import paths
+from . import dates, paths
 from .region import Region
 
 API = "https://data.cms.gov/provider-data/api/1/datastore/query/{ds}/0"
@@ -30,6 +30,10 @@ DATASETS = {
     "hospice": "yc9t-dgbk",
     "home_health": "6jpm-sxkc",
 }
+
+# dataset -> its name in config/source_dates.json
+SOURCE = {"nursing_home": "cms_nursing_home", "nursing_home_owners": "cms_nursing_home", "dialysis": "cms_dialysis",
+          "hospice": "cms_hospice", "home_health": "cms_home_health"}
 
 # One organization named in a facility's ownership disclosure. `role` is CMS's wording
 # simplified to owner / manager / affiliate / other; `pct` is None when CMS gives no number.
@@ -66,6 +70,8 @@ def fetch(ds: str, state: str, force: bool = False) -> list[dict]:
             if len(page) < PAGE:
                 break
     cache.write_text(json.dumps(rows))
+    own = [r["processing_date"] for r in rows if r.get("processing_date")]  # only the nursing home files carry a date
+    dates.record(next(SOURCE[k] for k, v in DATASETS.items() if v == ds), state, min(own, default=None))
     return rows
 
 

@@ -21,7 +21,9 @@ Static JSON split by area (about 50 KB on first load):
 
 ## Sitemap
 
-- [sitemap.xml](https://who-owns-it.usefulailab.org/sitemap.xml): lists the one page. Searches, filters, businesses and owners are views of it, kept in the URL, not separate pages. Its lastmod is the data's build date.
+- [sitemap.xml](https://who-owns-it.usefulailab.org/sitemap.xml): lists the one page. Searches, filters, businesses and owners are views of it, kept in the URL, not separate pages. Its lastmod is the data's build date, not the date of any record.
+
+Every place, owner and chain shows its own date, and "Copy for AI" includes it. "Updated" is the day a script copied the named source, "Reviewed" is the date on the review of who owns a chain, and "Not checked yet" means there is neither.
 
 ## Public sources
 

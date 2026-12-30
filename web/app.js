@@ -58,7 +58,7 @@ async function main() {
   meta.statuses.forEach((s) => state.statuses.add(s.id));
   meta.regions.forEach((r) => state.states.add(r.state));
   $("area-name").textContent = meta.regions.map((r) => r.name).join(" · ");
-  $("data-meta").textContent = `Data built ${meta.built}. Source: CMS Provider Data. ${meta.unplaced} facilit${meta.unplaced === 1 ? "y" : "ies"} could not be placed on the map.${Object.keys(meta.excluded ?? {}).length ? ` ${Object.values(meta.excluded).reduce((a, b) => a + b, 0)} listings were removed because they are not dental or veterinary clinics (puppy sellers, labs, groomers and similar).` : ""}`;
+  $("data-meta").textContent = `Each place, owner and chain shows its own date. This copy of the site's data was put together ${fmtDate(meta.built)}. ${meta.unplaced} facilit${meta.unplaced === 1 ? "y" : "ies"} could not be placed on the map.${Object.keys(meta.excluded ?? {}).length ? ` ${Object.values(meta.excluded).reduce((a, b) => a + b, 0)} listings were removed because they are not dental or veterinary clinics (puppy sellers, labs, groomers and similar).` : ""}`;
   $("ai-view").innerHTML = aiBoxHtml();
   aiBind($("ai-view").querySelector(".ai-copy"));
   readHash();
@@ -147,6 +147,117 @@ function renderStatuses(counts) {
   }));
   $("review-only").addEventListener("change", (e) => { state.reviewOnly = e.target.checked; update(); });
 }
+
+// --- The date of every entry (lab rule 38) ---
+// meta.dates (pipeline/dates.py) says when each source was copied, the date the source gives its own file, when each
+// known chain was reviewed, and which websites were read from an old Internet Archive copy. "Updated" is the day a
+// script copied the source; "Reviewed" is the date on the review of who owns the chain. An entry with neither says
+// "Not checked yet"; the build date is never used in its place.
+const NO_DATE = "Not checked yet";
+const SOURCE_NAMES = {
+  cms_nursing_home: "CMS nursing home file", cms_dialysis: "CMS dialysis list", cms_hospice: "CMS hospice list", cms_home_health: "CMS home health list",
+  owners_nursing_home: "CMS nursing home owner records", owners_hospice: "CMS hospice owner records", owners_home_health: "CMS home health owner records",
+  overture: "Overture Maps listing", npi: "NPI registry", website: "practice website", il_licenses: "Illinois license records",
+};
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const ymd = (d) => /^(\d{4})-(\d\d)-(\d\d)$/.exec(d ?? "")?.slice(1).map(Number);  // read as text: new Date() would shift it a day in US time zones
+const fmtDate = (d) => { const p = ymd(d); return p ? `${MONTHS[p[1] - 1]} ${p[2]}, ${p[0]}` : ""; };
+function fmtRange(a, b) {  // "Oct 2, 2026", "Oct 2–4, 2026", "Oct 30, 2026 – Jan 5, 2027"
+  if (a === b) return fmtDate(a);
+  const [x, y] = [ymd(a), ymd(b)];
+  return x[0] === y[0] && x[1] === y[1] ? `${MONTHS[x[1] - 1]} ${x[2]}–${y[2]}, ${x[0]}` : `${fmtDate(a)} – ${fmtDate(b)}`;
+}
+
+const FIRM_MATCH = /^(Website text|CMS\/source name) “/;  // the place matched our list of known chains
+const OWNER_SOURCES = { nursing_home: ["cms_nursing_home", "owners_nursing_home"], hospice: ["owners_hospice"], home_health: ["owners_home_health"], dialysis: ["cms_dialysis"] };
+
+// Which sources a place's ownership status rests on, from the start of its evidence sentence (pipeline/classify.py).
+// Without the sentence (the facility list of an owner), every source that status can come from.
+function sourcesOf(industry, status, evidence) {
+  const listed = status === "nonprofit" || status === "independent";
+  if (industry === "dialysis") return ["cms_dialysis"];
+  if (industry === "nursing_home") {
+    return (evidence ? /^(Listed as|Part of the|No chain)/.test(evidence) : listed) ? ["cms_nursing_home"] : OWNER_SOURCES.nursing_home;
+  }
+  if (OWNER_SOURCES[industry]) {
+    if (status === "nonprofit") return [`cms_${industry}`];
+    return evidence && FIRM_MATCH.test(evidence) ? [`cms_${industry}`, ...OWNER_SOURCES[industry]] : OWNER_SOURCES[industry];
+  }
+  if (!evidence) {
+    if (status === "unknown" || !status) return [];
+    return status === "possible_parent" || status === "local_group" ? ["overture", "website", "npi"] : listed ? ["website", "npi"] : ["overture", "website"];
+  }
+  const e = evidence.replace(/^\d+ locations that share [^]*? no sign of an outside owner\. \(/, "");
+  if (/^(Website text|Practice pages say|Its website links|Checked )/.test(e)) return ["website"];
+  if (/^Shares the website/.test(e)) return ["overture", "website"];
+  if (/^CMS\/source name/.test(e)) return ["overture"];
+  if (/^(Registry \(NPI|(No website|Its website could not be read)\. Regist)/.test(e)) return ["npi"];
+  const inherited = /^Same (?:phone number|street address) as “[^]*?”, which is flagged \([^:]*: ([^]*)/.exec(e);
+  if (inherited) return [...new Set(["overture", ...sourcesOf(industry, "possible_parent", inherited[1])])];
+  return [];
+}
+
+// "Updated Oct 2, 2026 (practice website)". place: { id, read_on, states }; no states list means every state.
+// either: the entry rests on at least one of these sources, but we can't say which.
+function updatedText(meta, sources, place = {}, either = false) {
+  const all = meta.dates?.sources ?? {}, groups = new Map();
+  for (const id of sources) {
+    const s = all[id] ?? {};
+    const own = id === "website" && place.read_on;
+    const days = own ? [own] : Object.entries(s.copied ?? {}).filter(([st]) => st === "US" || !place.states || place.states.includes(st)).map(([, d]) => d);
+    const good = days.filter(ymd).sort();
+    if (!good.length) continue;
+    const saved = id === "website" ? meta.dates.archived?.[place.id] : undefined;
+    const name = saved != null ? `Internet Archive copy of its website, saved ${fmtDate(saved) || "on an unknown date"}`
+      : (SOURCE_NAMES[id] ?? id) + (ymd(s.as_of) ? ` dated ${fmtDate(s.as_of)}` : "");
+    const when = fmtRange(good[0], good.at(-1));
+    groups.set(when, [...(groups.get(when) ?? []), name]);
+  }
+  if (!groups.size) return "";
+  return "Updated " + [...groups].map(([when, names]) => `${when} (${names.join(either ? " or " : "; ")})`).join(either ? " or " : "; ");
+}
+const joinDates = (...parts) => parts.filter(Boolean).join(" · ") || NO_DATE;
+
+// The review of a known chain. The review covers the chain, not each place in it.
+function chainReview(meta, r) {
+  if (!["pe", "possible_pe", "corporate", "employee_owned"].includes(r.status) || !FIRM_MATCH.test(r.evidence ?? "")) return "";
+  const c = Object.values(meta.dates?.chains ?? {}).find((x) => x.name === r.parent);
+  if (!c) return "";
+  if (!ymd(c.reviewed)) return "Chain not reviewed yet";
+  return r.status === "possible_pe" ? "" : `Chain reviewed ${fmtDate(c.reviewed)}`;
+}
+
+function placeDate(meta, r) {
+  const place = { id: r.id, read_on: r.read_on, states: r.state ? [r.state] : null };
+  const own = updatedText(meta, sourcesOf(r.industry, r.status, r.evidence ?? ""), place) || NO_DATE;
+  const license = /license/i.test(r.closure_note ?? "") && updatedText(meta, ["il_licenses"], place);  // about closing, not about who owns it
+  return joinDates(chainReview(meta, r), own, license && `closing: ${license[0].toLowerCase()}${license.slice(1)}`);
+}
+
+const statesOf = (z3s) => {
+  const st = [...new Set(z3s.flatMap((z) => (state.overview[z]?.n ?? []).map((n) => n[3])))];
+  return st.length ? st : null;
+};
+// A place in an owner's list has no evidence sentence unless its area is already loaded.
+function listedPlaceDate(meta, f) {
+  const full = state.byId.get(f.id);
+  if (full) return placeDate(meta, full);
+  return joinDates(updatedText(meta, sourcesOf(f.industry, f.status, ""), { id: f.id, states: statesOf([f.z3]) }, !OWNER_SOURCES[f.industry]));
+}
+
+const reviewText = (meta, e, ent) => {
+  const day = ent?.review?.date ?? meta.dates?.chains?.[e]?.reviewed;
+  return ymd(day) ? `Reviewed ${fmtDate(day)}` : ent?.sponsor || meta.dates?.chains?.[e] ? "Not reviewed yet" : "";
+};
+// An owner or chain: its review, and when the records of its places were copied.
+function ownerDate(meta, e, ent) {
+  const facs = ent.facs ?? [], inds = Object.keys(ent.industries ?? {});
+  const src = ent.kind === "owner" ? inds.flatMap((i) => OWNER_SOURCES[i] ?? []) : facs.flatMap(([, , industry, , status]) => sourcesOf(industry, status, ""));
+  return joinDates(reviewText(meta, e, ent), updatedText(meta, [...new Set(src)], { states: statesOf(facs.map((f) => f[7])) }, inds.some((i) => !OWNER_SOURCES[i])));
+}
+// One owner named on a place's own record.
+const ownerOnPlaceDate = (meta, e, ent, r) => joinDates(reviewText(meta, e, ent), updatedText(meta, OWNER_SOURCES[r.industry] ?? [], { states: r.state ? [r.state] : null }));
+const whenHtml = (text) => `<span class="when">${esc(text)}</span>`;
 
 // --- ZIP filter (separate from the search box) ---
 const miles = (a, b) => {  // great-circle distance in miles
@@ -308,6 +419,14 @@ function renderSummary(detail, counts, shown, base, hidden, areas) {
     : `<b>${areas.reduce((a, r) => a + r.n, 0).toLocaleString()}</b> facilities in ${areas.length} ZIP areas · <b>${flagged}</b> chain, PE-backed or outside-owned (${Math.round((flagged / total) * 100)}%), ${review} need review<div class="bar">${bar}</div>${closed}<div>Each circle is a ZIP area (redder = more flagged). Zoom in or click one to see places.</div>`;
 }
 
+const placeRowHtml = (r) => `
+    <li><button type="button" data-id="${esc(r.id)}" data-z3="${esc(r.z3)}">
+      <div class="r-name">${esc(r.name)}</div>
+      <div class="r-sub">${esc(industryLabel(r.industry))} · ${esc(r.city)}${r.parent ? ` · ${esc(r.parent)}` : ""}</div>
+      <div class="r-tag"><i class="dot" style="background:${STATUS_COLORS[r.status]}"></i>${esc(statusLabel(r.status))}${NEEDS_REVIEW.has(r.status) ? reviewTag : ""}</div>
+      ${whenHtml(placeDate(state.meta, r))}
+    </button></li>`;
+
 function renderList(detail, shown) {
   const owners = ownerSearchHtml();
   if (!detail) {
@@ -317,12 +436,7 @@ function renderList(detail, shown) {
   }
   // PE first, then possible PE, then by name, so the interesting rows are at the top.
   const sorted = sortShown(shown);
-  $("results").innerHTML = owners + sorted.slice(0, LIST_LIMIT).map((r) => `
-    <li><button type="button" data-id="${esc(r.id)}" data-z3="${esc(r.z3)}">
-      <div class="r-name">${esc(r.name)}</div>
-      <div class="r-sub">${esc(industryLabel(r.industry))} · ${esc(r.city)}${r.parent ? ` · ${esc(r.parent)}` : ""}</div>
-      <div class="r-tag"><i class="dot" style="background:${STATUS_COLORS[r.status]}"></i>${esc(statusLabel(r.status))}${NEEDS_REVIEW.has(r.status) ? reviewTag : ""}</div>
-    </button></li>`).join("") +
+  $("results").innerHTML = owners + sorted.slice(0, LIST_LIMIT).map(placeRowHtml).join("") +
     (sorted.length > LIST_LIMIT ? `<li class="more">Showing the first ${LIST_LIMIT} in view. Zoom in or use the filters to narrow.</li>` : "");
   $("results").querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openFacility(b.dataset.id, b.dataset.z3, true)));
   bindOwnerHits();
@@ -332,10 +446,12 @@ function renderList(detail, shown) {
 function ownerSearchHtml() {
   const hits = ownerHits();
   if (!hits.length) return "";
-  return `<li class="more"><b>Owners and chains matching “${esc(state.q)}”</b></li>` + hits.map(([e, o]) => `
-    <li><button type="button" data-owner="${esc(e)}"><div class="r-name">${esc(o.name)}</div>
-      <div class="r-sub">${o.total} ${o.total === 1 ? "facility" : "facilities"} · ${Object.entries(o.industries).map(([i, n]) => `${esc(industryLabel(i))} ${n}`).join(", ")}</div></button></li>`).join("");
+  return `<li class="more"><b>Owners and chains matching “${esc(state.q)}”</b></li>` + hits.map(ownerRowHtml).join("");
 }
+const ownerRowHtml = ([e, o]) => `
+    <li><button type="button" data-owner="${esc(e)}"><div class="r-name">${esc(o.name)}</div>
+      <div class="r-sub">${o.total} ${o.total === 1 ? "facility" : "facilities"} · ${Object.entries(o.industries).map(([i, n]) => `${esc(industryLabel(i))} ${n}`).join(", ")}</div>
+      ${whenHtml(ownerDate(state.meta, e, o))}</button></li>`;
 const bindOwnerHits = () => $("results").querySelectorAll("button[data-owner]").forEach((b) => b.addEventListener("click", () => openOwner(b.dataset.owner)));
 
 // ---- loading by area ----
@@ -415,7 +531,7 @@ function openCard(r, fly) {
   $("card-body").innerHTML = `
     <h2 id="card-title">${esc(r.name)}</h2>
     <span class="badge" style="background:${STATUS_COLORS[r.status]}">${esc(statusLabel(r.status))}</span>${NEEDS_REVIEW.has(r.status) ? reviewTag : ""}
-    <p class="evidence">${esc(r.evidence)}</p>
+    <p class="evidence">${esc(r.evidence)}${whenHtml(placeDate(state.meta, r))}</p>
     <dl>${dl}</dl>${ownersHtml(r)}
     <p class="report"><a href="${esc(REPORT_URL)}" target="_blank" rel="noopener">Report a mistake</a></p>
     ${aiBoxHtml()}`;
@@ -481,14 +597,14 @@ function ownersHtml(r) {
     const kids = merge(r.owners.filter((o) => o.e !== p && parentOf(o) === p));
     const ent = state.owners[p];
     const nested = kids.length
-      ? `<ul class="via">${kids.map(({ o, roles, pct }) => `<li><span class="via-label">Owned through</span> ${ownerLink(o.e, o.n)}<span class="own-meta">${esc(meta(roles, pct, o.since))}</span></li>`).join("")}</ul>` : "";
-    return `<li>${ownerLink(p, ent.name)}<span class="own-meta">${label}${ent.sponsor ? ` · ${esc(sponsorText(ent.sponsor))}` : ""}</span>${nested}</li>`;
+      ? `<ul class="via">${kids.map(({ o, roles, pct }) => `<li><span class="via-label">Owned through</span> ${ownerLink(o.e, o.n)}<span class="own-meta">${esc(meta(roles, pct, o.since))}</span>${whenHtml(ownerOnPlaceDate(state.meta, o.e, state.owners[o.e], r))}</li>`).join("")}</ul>` : "";
+    return `<li>${ownerLink(p, ent.name)}<span class="own-meta">${label}${ent.sponsor ? ` · ${esc(sponsorText(ent.sponsor))}` : ""}</span>${whenHtml(ownerDate(state.meta, p, ent))}${nested}</li>`;
   };
   const items = [];
   if (r.parent_e && state.owners[r.parent_e]) items.push(group(r.parent_e, "Operator / parent"));
   for (const p of extra) if (state.owners[p]) items.push(group(p, "Parent company (through an owner)"));
   for (const { o, roles, pct } of direct) {
-    items.push(`<li>${ownerLink(o.e, o.n)}<span class="own-meta">${esc(meta(roles, pct, o.since))}</span></li>`);
+    items.push(`<li>${ownerLink(o.e, o.n)}<span class="own-meta">${esc(meta(roles, pct, o.since))}</span>${whenHtml(ownerOnPlaceDate(state.meta, o.e, state.owners[o.e], r))}</li>`);
   }
   return items.length ? `<h3>Owners and operators</h3><ul class="owners">${items.join("")}</ul>` : "";
 }
@@ -507,8 +623,10 @@ const VERDICTS = {
 function reviewBlock(rv) {
   if (!rv) return "";
   const src = (rv.sources ?? []).map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a></li>`).join("");
-  return `<div class="review review-${esc(rv.verdict)}"><b>${esc(VERDICTS[rv.verdict] ?? "Reviewed")}</b><p>${esc(rv.summary)}</p>${src ? `<ul class="sources">${src}</ul>` : ""}<div class="sub">Reviewed ${esc(rv.date ?? "")}. Based on press releases and public filings, so a later sale may not be reflected.</div></div>`;
+  return `<div class="review review-${esc(rv.verdict)}"><b>${esc(VERDICTS[rv.verdict] ?? "Reviewed")}</b><p>${esc(rv.summary)}</p>${src ? `<ul class="sources">${src}</ul>` : ""}<div class="sub">${esc(ymd(rv.date) ? `Reviewed ${fmtDate(rv.date)}` : NO_DATE)}. Based on press releases and public filings, so a later sale may not be reflected.</div></div>`;
 }
+
+const listedPlaceHtml = (f) => `<li><button type="button" data-id="${esc(f.id)}" data-z3="${esc(f.z3)}"><i class="dot" style="background:${STATUS_COLORS[f.status]}"></i> ${esc(f.name)}<span class="sub"> ${esc(industryLabel(f.industry))} · ${esc(f.city)} · ${esc(statusLabel(f.status))}</span>${whenHtml(listedPlaceDate(state.meta, f))}</button></li>`;
 
 async function openOwner(e) {
   await ensureOwners();
@@ -524,7 +642,7 @@ async function openOwner(e) {
     .sort((a, b) => a.industry.localeCompare(b.industry) || a.name.localeCompare(b.name));
   const children = (ent.children ?? []).map((c) => [c, state.owners[c]]).filter(([, v]) => v);
   const kids = children.length
-    ? `<h3>Companies under ${esc(ent.name)}</h3><ul class="owners">${children.map(([c, v]) => `<li>${ownerLink(c, v.name)}</li>`).join("")}</ul>` : "";
+    ? `<h3>Companies under ${esc(ent.name)}</h3><ul class="owners">${children.map(([c, v]) => `<li>${ownerLink(c, v.name)}${whenHtml(ownerDate(state.meta, c, v))}</li>`).join("")}</ul>` : "";
   const up = ent.parent && state.owners[ent.parent]
     ? `<p class="note part-of">Part of ${ownerLink(ent.parent, state.owners[ent.parent].name)}</p>` : "";
   const flagNote = (ent.flags ?? []).length
@@ -536,13 +654,14 @@ async function openOwner(e) {
   $("owner-body").innerHTML = `
     <h2>${esc(ent.name)}</h2>
     <div class="kind">${ent.kind === "owner" ? "Owner named in CMS ownership filings" : "Operator / chain"} · ${total} ${total === 1 ? "facility" : "facilities"} in the data</div>
+    ${whenHtml(ownerDate(state.meta, e, ent))}
     ${up}${reviewBlock(ent.review)}${flagNote}${ent.sponsor && !ent.review ? `<p class="note">${esc(sponsorText(ent.sponsor))}</p>` : ""}${nat}${natNote}${kids}
     <h3>By industry</h3>
     ${inds.map(([i, n]) => `<div class="ind-row"><span>${esc(industryLabel(i))}</span><b>${n}</b><span class="track"><i style="width:${(n / total) * 100}%;background:${color(i)}"></i></span></div>`).join("")}
     <h3>By ownership status</h3>${stat}
     <h3>Facilities</h3>
     ${aiBoxHtml()}
-    <ul class="fac-list">${fac.map((f) => `<li><button type="button" data-id="${esc(f.id)}" data-z3="${esc(f.z3)}"><i class="dot" style="background:${STATUS_COLORS[f.status]}"></i> ${esc(f.name)}<span class="sub"> ${esc(industryLabel(f.industry))} · ${esc(f.city)} · ${esc(statusLabel(f.status))}</span></button></li>`).join("")}</ul>`;
+    <ul class="fac-list">${fac.map(listedPlaceHtml).join("")}</ul>`;
   $("owner-body").querySelectorAll(".owner-link").forEach((b) => b.addEventListener("click", () => openOwner(b.dataset.e)));
   $("owner-body").querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openFacility(b.dataset.id, b.dataset.z3, true)));
   $("owner").hidden = false;
@@ -565,6 +684,15 @@ const STATUS_DEFS = {
   unknown: "We could not read enough to judge (no website, a site that blocks or won't load, or no registry record).",
 };
 
+// One row per source: the day we copied it, by state when the states differ, and the date the source gives its own file.
+function sourceRowsHtml(m) {
+  const place = (st) => m.regions.find((x) => x.state === st)?.name ?? st;
+  return Object.entries(m.dates?.sources ?? {}).map(([id, s]) => {
+    const days = Object.entries(s.copied ?? {}).filter(([, d]) => ymd(d));
+    return `<tr><td>${esc(SOURCE_NAMES[id] ?? id)}</td><td>${esc(days.map(([st, d]) => (st === "US" ? fmtDate(d) : `${place(st)} ${fmtDate(d)}`)).join("; ") || NO_DATE)}</td><td>${esc(fmtDate(s.as_of) || "not given")}</td></tr>`;
+  }).join("");
+}
+
 function initAbout() {
   const m = state.meta;
   const fmt = (n) => n.toLocaleString();
@@ -580,8 +708,9 @@ function initAbout() {
     ${r.extra ? `<p>${esc(r.extra)}${(r.extra_links ?? (r.extra_source ? [r.extra_source] : [])).map((l) => ` <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join("")}</p>` : ""}
     <p class="note">${esc(r.caveat)}</p></div>`).join("");
   const removed = Object.values(m.excluded ?? {}).reduce((a, b) => a + b, 0);
-  $("about-fresh-note").textContent = `This build is dated ${m.built} and covers ${m.regions.map((r) => r.name).join(" and ")}. ${removed ? `${fmt(removed)} listings were removed as not being clinics. ` : ""}`
+  $("about-fresh-note").textContent = `“Updated” is the day our script copied the source. “Reviewed” is the date on our review of who owns a chain. “Not checked yet” means we have neither. This copy of the data was put together ${fmtDate(m.built)} and covers ${m.regions.map((r) => r.name).join(" and ")}. ${removed ? `${fmt(removed)} listings were removed as not being clinics. ` : ""}`
     + `${m.unplaced} facilit${m.unplaced === 1 ? "y" : "ies"} could not be placed on the map. The data is rebuilt by hand from the sources above, not live.`;
+  $("about-dates").querySelector("tbody").innerHTML = sourceRowsHtml(m);
   $("about-btn").addEventListener("click", () => { $("about").showModal(); $("about-body").scrollTop = 0; state.aboutOpen = true; writeHash(); });
   $("about").addEventListener("close", () => { state.aboutOpen = false; writeHash(); });
   $("about-close").addEventListener("click", closeAbout);
@@ -637,7 +766,7 @@ function aiFooter(meta, statusIds, industryIds, question) {
   return [
     ...(present.length ? ["", "What the statuses mean (the site's definitions):", ...present.map((s) => `- ${s.label}: ${STATUS_DEFS[s.id]}`)] : []),
     "", "Caveats:", ...AI_CAVEATS.map((c) => `- ${c}`),
-    "", `Sources: ${sources.join("; ")}${sources.length ? "; " : ""}our own curated list of known chains and sponsors. Data built ${meta.built} (rebuilt by hand, not live). Not legal, financial or medical advice.`,
+    "", `Sources: ${sources.join("; ")}${sources.length ? "; " : ""}our own curated list of known chains and sponsors. Each entry has its own date: “Updated” is the day a script copied the source, “Reviewed” the date on the review of who owns the chain. Data files put together ${meta.built} (by hand, not live). Not legal, financial or medical advice.`,
     "", `Suggested question: ${question}`, AI_INSTRUCT,
   ];
 }
@@ -682,17 +811,17 @@ function aiViewText(meta, v) {
     ]),
   ];
   const owners = v.ownerHits?.length
-    ? ["", `Owners and chains whose name matches "${v.q}" (anywhere in the data):`, ...aiTable(["Owner or chain", "Facilities", "By industry"],
-      v.ownerHits.map((o) => [o.name, aiNum(o.total), Object.entries(o.industries).map(([i, n]) => `${aiIndustry(meta, i)} ${n}`).join(", ")]))]
+    ? ["", `Owners and chains whose name matches "${v.q}" (anywhere in the data):`, ...aiTable(["Owner or chain", "Facilities", "By industry", "Date"],
+      v.ownerHits.map((o) => [o.name, aiNum(o.total), Object.entries(o.industries).map(([i, n]) => `${aiIndustry(meta, i)} ${n}`).join(", "), o.date ?? NO_DATE]))]
     : [];
   const question = v.detail
     ? "Which of these places are tied to a chain, private equity or an outside owner, and how strong is the evidence for each?"
     : "How does ownership break down here, and what share is tied to chains or private equity versus still unreviewed?";
   const rest = [...owners, ...aiFooter(meta, new Set(Object.keys(v.counts)), new Set(v.industries), question)];
   if (!v.detail) return [...head, "", "Zoom in on the map to list individual places.", ...rest].join("\n");
-  const rows = v.rows.map((r) => [r.name, aiIndustry(meta, r.industry), r.city, r.zip, aiStatus(meta, r.status), r.confidence, r.parent, r.evidence]);
+  const rows = v.rows.map((r) => [r.name, aiIndustry(meta, r.industry), r.city, r.zip, aiStatus(meta, r.status), r.confidence, r.parent, r.evidence, placeDate(meta, r)]);
   return aiCapped([...head, "", `Places shown (${aiNum(v.rows.length)}), in the site's order (private equity first, then possible PE, then by name). Evidence is the site's own sentence:`],
-    ["Name", "Industry", "City", "ZIP", "Ownership status", "Confidence", "Parent / chain", "Evidence"], rows, rest, v.url, "places");
+    ["Name", "Industry", "City", "ZIP", "Ownership status", "Confidence", "Parent / chain", "Evidence", "Date"], rows, rest, v.url, "places");
 }
 
 // One facility (the card). owners: the owners.json entries (for parents, sponsors and reviews).
@@ -712,16 +841,17 @@ function aiFacilityText(meta, owners, r, url) {
       ent.review && VERDICTS[ent.review.verdict], !ent.review && ent.sponsor && sponsorText(ent.sponsor),
       (ent.flags ?? []).length && `reports to CMS that it is ${ent.flags.map((f) => OWNER_FLAGS[f] ?? f).join(", ")} (self-reported)`].filter(Boolean).join("; ");
   };
-  if (r.parent_e && owners[r.parent_e]) ownerRows.push([owners[r.parent_e].name, "Operator / parent", "", "", note(r.parent_e)]);
+  if (r.parent_e && owners[r.parent_e]) ownerRows.push([owners[r.parent_e].name, "Operator / parent", "", "", note(r.parent_e), ownerDate(meta, r.parent_e, owners[r.parent_e])]);
   for (const { o, roles, pct } of seen.values()) {
     if (o.e === r.parent_e) continue;
-    ownerRows.push([o.n, [...new Set(roles)].join(", "), pct != null ? aiOwnPct(pct) : "", o.since ?? "", note(o.e)]);
+    ownerRows.push([o.n, [...new Set(roles)].join(", "), pct != null ? aiOwnPct(pct) : "", o.since ?? "", note(o.e), ownerOnPlaceDate(meta, o.e, owners[o.e], r)]);
   }
   const facts = [
     ["Industry", aiIndustry(meta, r.industry)],
     ["Address", `${r.address}, ${r.city}, ${r.state} ${r.zip}`],
     ["Ownership status", aiStatus(meta, r.status)],
     ["Evidence (the site's own sentence)", r.evidence],
+    ["Date of this ownership information", placeDate(meta, r)],
     ["Our confidence", r.confidence],
     r.parent && ["Parent / chain", r.parent],
     r.pe_sponsor && ["PE sponsor", r.pe_sponsor],
@@ -740,7 +870,7 @@ function aiFacilityText(meta, owners, r, url) {
     `Who Owns It? (who-owns-it.usefulailab.org), a free map of who owns local care providers from public records: the ownership record for ${r.name}. Page: ${url}`,
     "", ...facts,
     ...(ownerRows.length ? ["", "Owners and operators (organizations only; from CMS ownership filings where available):",
-      ...aiTable(["Owner or operator", "Role", "Share owned", "Since", "Notes"], ownerRows)] : []),
+      ...aiTable(["Owner or operator", "Role", "Share owned", "Since", "Notes", "Date"], ownerRows)] : []),
     ...aiFooter(meta, new Set([r.status]), new Set([r.industry]), "Who appears to own or run this place, and how strong is the evidence?"),
   ].join("\n");
 }
@@ -755,23 +885,24 @@ function aiOwnerText(meta, owners, e, url) {
   const head = [
     `Who Owns It? (who-owns-it.usefulailab.org), a free map of who owns local care providers from public records: the profile of ${ent.name}. Page: ${url}`,
     "", `- Kind: ${ent.kind === "owner" ? "Owner named in CMS ownership filings" : "Operator / chain"} · ${aiNum(ent.total)} ${ent.total === 1 ? "facility" : "facilities"} in the data (states loaded: ${meta.regions.map((x) => x.name).join(", ")})`,
+    `- Date of this information: ${ownerDate(meta, e, ent)}`,
     ...opt(ent.parent && owners[ent.parent], () => `- Part of: ${owners[ent.parent].name}`),
-    ...opt(rv, () => `- ${VERDICTS[rv.verdict] ?? "Reviewed"}: ${String(rv.summary ?? "").replace(/\s+/g, " ").trim()} Reviewed ${rv.date ?? ""}. Based on press releases and public filings, so a later sale may not be reflected.${(rv.sources ?? []).length ? ` Sources: ${rv.sources.map((s) => `${s.title} (${s.url})`).join("; ")}` : ""}`),
+    ...opt(rv, () => `- ${VERDICTS[rv.verdict] ?? "Reviewed"}: ${String(rv.summary ?? "").replace(/\s+/g, " ").trim()} ${rv.date ? `Reviewed ${rv.date}` : NO_DATE}. Based on press releases and public filings, so a later sale may not be reflected.${(rv.sources ?? []).length ? ` Sources: ${rv.sources.map((s) => `${s.title} (${s.url})`).join("; ")}` : ""}`),
     ...opt((ent.flags ?? []).length, () => `- Reports to CMS that it is ${ent.flags.map((f) => OWNER_FLAGS[f] ?? f).join(", ")} (self-reported).`),
     ...opt(ent.sponsor && !rv, () => `- ${sponsorText(ent.sponsor)}`),
     ...opt(ent.national && ent.national > ent.total, () => `- CMS lists ${aiNum(ent.national)} facilities in this chain nationwide; the counts here cover only the states loaded.`),
     ...opt(nat.length, () => `- Nationwide (CMS owner records): ${nat.map(([i, n]) => `${aiIndustry(meta, i)} ${n}`).join(", ")}`),
-    ...opt(kids.length, () => `- Companies under it: ${kids.map((c) => owners[c].name).join("; ")}`),
+    ...opt(kids.length, () => `- Companies under it: ${kids.map((c) => `${owners[c].name} (${ownerDate(meta, c, owners[c])})`).join("; ")}`),
     "", "Facilities by ownership status:",
     ...aiTable(["Status", "Facilities", "Share"], meta.statuses.filter((s) => ent.statuses[s.id]).map((s) => [aiStatus(meta, s.id), aiNum(ent.statuses[s.id]), aiShare(ent.statuses[s.id], ent.total)])),
     "", `By industry: ${Object.entries(ent.industries).sort((a, b) => b[1] - a[1]).map(([i, n]) => `${aiIndustry(meta, i)} ${n}`).join(", ")}`,
     "", "Facilities (open one on the site for its evidence):",
   ].map((l) => (typeof l === "function" ? l() : l));
-  const facs = (ent.facs ?? []).map(([, name, industry, city, status]) => ({ name, industry, city, status }))
+  const facs = (ent.facs ?? []).map(([id, name, industry, city, status, , , z3]) => ({ id, name, industry, city, status, z3 }))
     .sort((a, b) => a.industry.localeCompare(b.industry) || a.name.localeCompare(b.name));
-  const rows = facs.map((f) => [f.name, aiIndustry(meta, f.industry), f.city, aiStatus(meta, f.status)]);
+  const rows = facs.map((f) => [f.name, aiIndustry(meta, f.industry), f.city, aiStatus(meta, f.status), listedPlaceDate(meta, f)]);
   const question = "What does this owner run here, and what in the data supports calling it private equity, a chain, or neither?";
-  return aiCapped(head, ["Facility", "Industry", "City", "Ownership status"], rows,
+  return aiCapped(head, ["Facility", "Industry", "City", "Ownership status", "Date"], rows,
     aiFooter(meta, new Set(Object.keys(ent.statuses)), new Set(Object.keys(ent.industries)), question), url, "facilities");
 }
 
@@ -850,7 +981,7 @@ function aiViewRefresh(detail, counts, shown, hidden, areas) {
     center: c ? [c.lat, c.lng] : [0, 0], zoom: state.map?.getZoom() ?? 0,
     counts, rows: detail ? sortShown(shown) : [], hidden,
     areas: areas.length, onMap: areas.reduce((a, r) => a + r.n, 0),
-    ownerHits: ownerHits().map(([, o]) => o),
+    ownerHits: ownerHits().map(([e, o]) => ({ ...o, date: ownerDate(state.meta, e, o) })),
   }));
 }
 
@@ -1101,4 +1232,4 @@ if (typeof window !== "undefined") window.addEventListener("hashchange", () => {
 if (typeof window !== "undefined") main().catch((e) => { $("summary").textContent = `Could not load data: ${e.message}`; });
 
 // Node (tests/ai-copy.test.js): the pure text builders.
-if (typeof module !== "undefined") module.exports = { aiLinks, aiViewText, aiFacilityText, aiOwnerText, AI_URL_MAX, AI_TEXT_MAX, AI_ROWS_MAX, AI_SHORT };
+if (typeof module !== "undefined") module.exports = { state, NO_DATE, sourcesOf, placeDate, listedPlaceDate, ownerDate, placeRowHtml, ownerRowHtml, listedPlaceHtml, ownersHtml, reviewBlock, sourceRowsHtml, aiLinks, aiViewText, aiFacilityText, aiOwnerText, AI_URL_MAX, AI_TEXT_MAX, AI_ROWS_MAX, AI_SHORT };

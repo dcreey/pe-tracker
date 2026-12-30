@@ -16,7 +16,7 @@ import re
 import duckdb
 import polars as pl
 
-from . import paths
+from . import dates, paths
 from .region import Region
 
 CSV = "npidata_pfile_20050523-20260913.csv"
@@ -83,6 +83,8 @@ def build_il(region: Region, force: bool = False):
         from read_csv('{d / f"endpoint_pfile_{stamp}.csv"}', header=true, all_varchar=true, ignore_errors=true)
         where "NPI" in (select npi from main)
       ) to '{shared / f"nppes_{region.id}_endpoints.parquet"}' (format parquet)""")
+    end = stamp.split("-")[1]  # the file name says which day the registry was exported
+    dates.record("npi", "US", f"{end[:4]}-{end[4:6]}-{end[6:]}")
     return pl.read_parquet(out)
 
 

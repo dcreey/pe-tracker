@@ -6,7 +6,7 @@
                    (owners carry an entity slug `e` so the site can link them)
   owners.json      one entry per owner/operator ("entity"): how many facilities it has in each
                    industry and ownership status, and which ones
-  meta.json        industries (with counts), statuses, region view, build date
+  meta.json        industries (with counts), statuses, region view, build date, and the dates behind every entry (dates.py)
 """
 
 import json
@@ -16,7 +16,7 @@ from datetime import date, datetime
 import polars as pl
 import yaml
 
-from . import paths
+from . import dates, paths
 from .classify import STATUSES
 from .geocode import zip_centroids
 from .names import pretty, slug
@@ -97,9 +97,10 @@ def run(region: Region | None = None) -> None:
     out = paths.ensure(paths.OUT / "data")
 
     firms = yaml.safe_load((paths.CONFIG / "pe_firms.yaml").read_text())["firms"]
-    firm_by_slug = {slug(f["parent"]): f for f in firms}
+    firm_by_slug = {slug(f["parent"]): f for f in reversed(firms)}  # a chain listed twice: the first entry counts, as in classify
 
     rows = [dict(zip(COLUMNS, row)) for row in placed.select(COLUMNS).iter_rows()]
+    read_on = dates.read_dates(regions)
     entities: dict[str, dict] = {}
     nat = {}  # slug -> {industry: facilities nationwide}, from the PECOS owner files
     for i, k, n in pl.read_parquet(paths.SHARED / "owner_national.parquet").iter_rows():
@@ -122,6 +123,8 @@ def run(region: Region | None = None) -> None:
 
     for r in rows:
         r["lat"], r["lon"] = round(r["lat"], 5), round(r["lon"], 5)
+        if r["id"] in read_on:
+            r["read_on"] = read_on[r["id"]]
         owners = []
         for o in r["owners"]:
             e = entity(o["name"], "owner", r)
@@ -248,6 +251,7 @@ def run(region: Region | None = None) -> None:
                    for r in regions],
         "built": date.today().isoformat(), "industries": inds,
         "version": datetime.now().strftime("%Y%m%d%H%M%S"),  # cache-buster: every other data file is requested with it
+        "dates": dates.block(regions),
         "statuses": [{"id": s, "label": LABELS[s]} for s in STATUSES],
         "bounds": [[min(lats), min(lons)], [max(lats), max(lons)]],  # (south, west), (north, east): sizes the self-hosted basemap
         "unplaced": df.height - placed.height,
@@ -256,7 +260,7 @@ def run(region: Region | None = None) -> None:
                          .group_by("excluded_reason").len().iter_rows()),
     }
     # The site cannot start without these; refuse to write (and later publish) a meta file missing any of them.
-    missing = {"regions", "industries", "statuses", "version", "built", "bounds"} - meta.keys()
+    missing = {"regions", "industries", "statuses", "version", "built", "bounds", "dates"} - meta.keys()
     assert not missing, f"meta.json is missing {sorted(missing)}"
     assert meta["industries"] and meta["statuses"] and meta["regions"], "meta.json has an empty industries/statuses/regions list"
     (out / "meta.json").write_text(json.dumps(meta, indent=1))

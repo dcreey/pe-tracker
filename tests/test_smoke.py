@@ -6,6 +6,7 @@ Run: mise exec -- uv run python -m unittest tests.test_smoke
 DuckDB's httpfs and spatial extensions must be installed (free; the first run installs them if they aren't)."""
 
 import contextlib
+import datetime
 import io
 import json
 import shutil
@@ -253,6 +254,34 @@ class Smoke(unittest.TestCase):
             "nursing_home": {"corporate": 2, "nonprofit": 2}, "dialysis": {"corporate": 1, "independent": 1}, "hospice": {"possible_pe": 1, "unknown": 1},
             "home_health": {"corporate": 1}, "dentist": {"pe": 1, "possible_parent": 1, "local_group": 3, "independent": 2, "unknown": 2},
             "veterinarian": {"possible_pe": 1, "possible_parent": 2, "independent": 1}})
+
+    def test_dates_behind_every_entry(self):
+        dates = self.read("meta.json")["dates"]
+        today = datetime.date.today().isoformat()
+        self.assertEqual(dates["sources"]["overture"], {"as_of": fx.RELEASE[:10], "copied": {"IL": today, "OH": today}})
+        self.assertEqual(dates["sources"]["owners_hospice"], {"as_of": None, "copied": {"US": today}})  # a new copy drops the old file's date
+        self.assertEqual(dates["sources"]["cms_nursing_home"], {"as_of": None, "copied": {"IL": today, "OH": today}})  # the made-up rows carry none
+        self.assertEqual(dates["sources"]["npi"], {"as_of": "2026-09-13", "copied": {"US": today}})
+        self.assertEqual(dates["archived"], {"veterinarian:v2": "2024-01-02"})
+        self.assertEqual(self.facilities["dentist:d1"]["read_on"], today)
+        self.assertNotIn("read_on", self.facilities["nursing_home:145001"])
+        chains = {c["name"]: c["reviewed"] for c in dates["chains"].values()}
+        self.assertEqual(set(chains), {f["parent"] for f in fx.FIRMS})
+        self.assertEqual(chains["BrightMolar Dental Partners"], "2026-01-01")  # listed twice: the reviewed entry comes first
+        self.assertIsNone(chains["Pawsworth Vets"])
+
+    def test_dates_step_changes_only_the_dates(self):
+        path = self.out / "meta.json"
+        before = path.read_text()
+        self.addCleanup(path.write_text, before)
+        old = json.loads(before)
+        del old["dates"]
+        path.write_text(json.dumps(old))
+        with self.assertRaises(SystemExit):  # push refuses data without dates
+            storage.dates_gate()
+        self.pipeline("dates")
+        storage.dates_gate()
+        self.assertEqual(json.loads(path.read_text()), json.loads(before))
 
     def test_site_copy_is_ready_to_publish(self):
         site = storage.stamped_web()

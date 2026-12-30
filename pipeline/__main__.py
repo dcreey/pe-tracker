@@ -1,12 +1,12 @@
 import argparse
 
-from . import basemap, build, classify, cms, geocode, ilsos, licenses, scrape, storage
+from . import basemap, build, classify, cms, dates, geocode, ilsos, licenses, scrape, storage
 from .region import Region
 
 # fetch/geocode/classify/build work on one region config (config/regions/*.yaml); push/pull
 # sync the whole data tree with GCS.
 STEPS = ["fetch", "geocode", "scrape", "classify", "build"]
-EXTRA = ["push", "pull", "serve", "ilsos", "basemap", "licenses"]
+EXTRA = ["push", "pull", "serve", "ilsos", "basemap", "licenses", "dates"]
 
 
 def serve(port: int) -> None:
@@ -88,6 +88,8 @@ def main() -> None:
             basemap.run(force=args.force)
         elif step == "licenses":
             licenses.fetch(force=args.force)
+        elif step == "dates":
+            dates.run()
         elif step == "ilsos":
             ilsos.download(everything=args.all_ilsos, force=args.force)
         elif step == "serve":
