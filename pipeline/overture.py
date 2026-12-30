@@ -53,7 +53,7 @@ def fetch(region: Region, force: bool = False) -> pl.DataFrame:
     con.execute("install httpfs; load httpfs; install spatial; load spatial; set s3_region='us-west-2';")
     src = f"read_parquet('{PLACES.format(release=release)}', hive_partitioning=1)"
     print(f"  scanning Overture {release} (a few minutes)", flush=True)
-    df = con.execute(f"""
+    df = con.sql(f"""
         select id, names['primary'] as name, taxonomy['primary'] as category, websites[1] as website,
                phones[1] as phone, addresses[1]['freeform'] as address, addresses[1]['locality'] as city,
                addresses[1]['postcode'] as zip, ST_Y(geometry) as lat, ST_X(geometry) as lon, confidence,
