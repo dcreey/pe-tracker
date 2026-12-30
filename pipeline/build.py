@@ -252,7 +252,7 @@ def run(region: Region | None = None) -> None:
         "bounds": [[min(lats), min(lons)], [max(lats), max(lons)]],  # (south, west), (north, east): sizes the self-hosted basemap
         "unplaced": df.height - placed.height,
         "possibly_closed": placed.filter(pl.col("closure_note") != "").height,
-        "excluded": dict(pl.concat([pl.read_parquet(r.staged / "excluded.parquet") for r in regions if (r.staged / "excluded.parquet").exists()])
+        "excluded": dict(pl.concat([pl.read_parquet(r.staged / "excluded.parquet", columns=["excluded_reason"]) for r in regions if (r.staged / "excluded.parquet").exists()])
                          .group_by("excluded_reason").len().iter_rows()),
     }
     # The site cannot start without these; refuse to write (and later publish) a meta file missing any of them.

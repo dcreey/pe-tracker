@@ -1,8 +1,8 @@
 name: 'CI'
 
-# Fast checks on every push to main and every pull request, all on Linux in under a minute: Python lint (the rules in
-# pyproject.toml: mistakes, not style), the lock file matches pyproject.toml, every module compiles, the page's scripts
-# parse and their tests pass, and the Terraform is formatted and valid (no cloud access: -backend=false). The map's data and the site itself
+# Fast checks on every push to main and every pull request, all on Linux in a few minutes: Python lint (the rules in
+# pyproject.toml: mistakes, not style), the lock file matches pyproject.toml, every module compiles, the whole pipeline
+# runs on a small made-up dataset (smoke tests), the page's scripts parse and their tests pass, and the Terraform is formatted and valid (no cloud access: -backend=false). The map's data and the site itself
 # are published by hand through the pipeline (README), never by this workflow.
 on:
   push:
@@ -36,6 +36,27 @@ jobs:
         run: 'uv lock --check'
       - name: 'Every module compiles'
         run: 'uv run --frozen python -m compileall -q pipeline'
+
+  smoke:
+    name: 'Smoke tests'
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 5
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951' # v10.4.2
+        with:
+          version: '0.14.0'
+          python-version: '3.13'
+          enable-cache: false
+      - run: 'uv sync --frozen'
+      # overture.py loads these two. They come from duckdb.org, one build per DuckDB version, so this also catches an upgrade
+      # they aren't published for yet.
+      - name: 'DuckDB extensions for the locked version'
+        run: 'uv run --frozen python -c "import duckdb; duckdb.execute(''install httpfs; install spatial'')"'
+      - name: 'Fetch to built site files on made-up data, and the sitemap (tests/)'
+        run: 'uv run --frozen python -m unittest -v tests.test_smoke tests.test_sitemap'
 
   web:
     name: 'Unit tests (page scripts)'
