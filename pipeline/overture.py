@@ -16,6 +16,7 @@ from .cms import _clean
 from .region import Region
 
 CATALOG = "https://stac.overturemaps.org/catalog.json"
+PLACES = "s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*"
 # Overture's own category names ("dental_clinic" is by far the biggest dental one, and does not
 # contain the word "dentist"). Labs, supply stores and schools are deliberately left out.
 INDUSTRY = {
@@ -50,9 +51,9 @@ def fetch(region: Region, force: bool = False) -> pl.DataFrame:
     generic = ",".join(f"'{c}'" for c in GENERIC)
     con = duckdb.connect()
     con.execute("install httpfs; load httpfs; install spatial; load spatial; set s3_region='us-west-2';")
-    src = f"read_parquet('s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*', hive_partitioning=1)"
+    src = f"read_parquet('{PLACES.format(release=release)}', hive_partitioning=1)"
     print(f"  scanning Overture {release} (a few minutes)", flush=True)
-    df = con.execute(f"""
+    df = con.sql(f"""
         select id, names['primary'] as name, taxonomy['primary'] as category, websites[1] as website,
                phones[1] as phone, addresses[1]['freeform'] as address, addresses[1]['locality'] as city,
                addresses[1]['postcode'] as zip, ST_Y(geometry) as lat, ST_X(geometry) as lon, confidence,
