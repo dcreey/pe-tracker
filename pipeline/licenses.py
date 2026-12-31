@@ -1,8 +1,3 @@
-"""Illinois professional licenses (dentists, dental specialists, veterinarians) from the state's open data portal
-(IDFPR via data.illinois.gov, dataset pzzh-kp68). A listing named after one person ("Dr. Jane Smith, DDS") whose
-license is no longer active is probably a retired, moved or closed practice, or an old listing the practice kept.
-Ohio has no comparable open dataset, so this check covers Illinois only."""
-
 import re
 from collections import defaultdict
 from datetime import datetime
@@ -15,7 +10,6 @@ from . import dates, paths
 URL = "https://data.illinois.gov/resource/pzzh-kp68.json"
 WHERE = "description in('LICENSED DENTIST','LICENSED SPECIALIST IN DENTISTRY','LICENSED VETERINARIAN')"
 NOT_ACTIVE = {"NOT RENEWED", "INACTIVE", "DECEASED", "RELINQUISH", "VOLUNTARY SURRENDER", "EXPIRED", "INOPERATIVE", "REVOKED"}
-# words in a listing name that are not part of a person's name
 NOISE = set("dr doctor dds dmd dvm md pc ltd llc inc dental dentistry dentist family animal veterinary vet clinic hospital office practice "
             "associates group center centre care orthodontics orthodontist the of and a an sr jr ii iii iv ddm pllc sc ms phd".split())
 
@@ -31,7 +25,7 @@ def fetch(force: bool = False) -> None:
         return
     rows, off = [], 0
     while True:
-        b = httpx.get(URL, params={"$where": WHERE, "$limit": 50000, "$offset": off, "$order": "license_number"}, timeout=180).json()
+        b = httpx.get(URL, params={"$where": WHERE, "$limit": 50000, "$offset": off, "$order": "license_number"}, timeout=180).raise_for_status().json()
         rows += b
         off += len(b)
         if len(b) < 50000:
@@ -46,7 +40,6 @@ def _toks(s: str) -> list[str]:
 
 
 def load() -> dict:
-    """(first, last) -> license records, Illinois addresses only."""
     if not path().exists():
         return {}
     idx = defaultdict(list)
@@ -64,32 +57,27 @@ def _date(s: str | None):
         return None
 
 
+def _same_place(h: dict, zip5: str, city: str) -> bool:
+    return bool((zip5 and (h["zip"] or "")[:5] == zip5) or (city and (h["city"] or "").lower() == city))
+
+
 def lapsed_note(row: dict, idx: dict) -> str:
-    """'' unless the listing is named after one person whose Illinois license (same city or ZIP) is no longer active."""
     if not idx or row["state"] != "IL" or row["industry"] not in ("dentist", "veterinarian"):
         return ""
     t = [x for x in _toks(row["name"]) if x not in NOISE and len(x) > 1]
     if not 2 <= len(t) <= 3:
         return ""
-    hits = []
-    for a in t:
-        for b in t:
-            if a != b:
-                hits += idx.get((a, b), [])
     zip5, city = (row["zip"] or "")[:5], (row["city"] or "").lower()
-    hits = [h for h in hits if (h["zip"] or "")[:5] == zip5 or (h["city"] or "").lower() == city]
-    if not hits or any(h["license_status"] not in NOT_ACTIVE for h in hits):  # any active, probation or suspended record: still practicing
+    hits = [h for a in t for b in t if a != b for h in idx.get((a, b), []) if _same_place(h, zip5, city)]
+    if not hits or any(h["license_status"] not in NOT_ACTIVE for h in hits):
         return ""
     h = max(hits, key=lambda h: _date(h["expiration_date"]) or datetime.min)
     when = _date(h["expiration_date"])
-    status = h["license_status"].lower()
-    name = f"{h['first_name'].title()} {h['last_name'].title()}"
-    return (f"Listed under {name}, whose Illinois license is {status}" + (f" (expired {when:%B %Y})" if when else "")
-            + ". The practice may have been sold, moved or closed.")
+    return (f"Listed under {h['first_name'].title()} {h['last_name'].title()}, whose Illinois license is {h['license_status'].lower()}"
+            + (f" (expired {when:%B %Y})" if when else "") + ". The practice may have been sold, moved or closed.")
 
 
 def address_index(region_id: str, idx: dict) -> dict:
-    """street key -> (individual dentist NPIs at that address, how many matched an Illinois license, how many of those are active)."""
     from . import nppes
 
     f = paths.SHARED / f"nppes_{region_id}_dental.parquet"
@@ -100,24 +88,19 @@ def address_index(region_id: str, idx: dict) -> dict:
         key = nppes.street_key(r["address"] or "", r["zip"] or "")
         fn, ln = _toks(r["first_name"]), _toks(r["last_name"])
         n, m, a = out.get(key, (0, 0, 0))
-        n += 1
-        hits = [h for h in idx.get((fn[0], ln[-1]), [])
-                if (h["zip"] or "")[:5] == (r["zip"] or "")[:5] or (h["city"] or "").lower() == (r["city"] or "").lower()] if fn and ln else []
-        if hits:
-            m += 1
-            a += any(h["license_status"] not in NOT_ACTIVE for h in hits)
-        out[key] = (n, m, a)
+        zip5, city = (r["zip"] or "")[:5], (r["city"] or "").lower()
+        hits = [h for h in idx.get((fn[0], ln[-1]), []) if _same_place(h, zip5, city)] if fn and ln else []
+        out[key] = (n + 1, m + bool(hits), a + any(h["license_status"] not in NOT_ACTIVE for h in hits))
     return out
 
 
 def address_note(row: dict, addr_idx: dict) -> str:
-    """A small practice whose registry dentists, found at its street address, all have lapsed Illinois licenses."""
     from . import nppes
 
     if not addr_idx or row["industry"] != "dentist" or row["status"] in ("pe", "possible_pe", "corporate"):
         return ""
     n, m, a = addr_idx.get(nppes.street_key(row["address"] or "", row["zip"] or ""), (0, 0, 0))
-    if n and n <= 2 and m >= 1 and a == 0:
+    if 1 <= n <= 2 and m >= 1 and a == 0:
         return (f"The national provider registry lists {n} dentist{'s' if n > 1 else ''} at this address, and the Illinois license"
                 f"{'s of those we could match have' if m > 1 else ' of the one we could match has'} lapsed. The practice may have been sold, moved or closed.")
     return ""
